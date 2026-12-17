@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(TawReference LANGUAGES CXX)
+enable_testing()
+add_executable(taw_parity tests/parity.cpp)
+target_compile_features(taw_parity PRIVATE cxx_std_20)
+add_test(NAME straight COMMAND taw_parity "${CMAKE_CURRENT_BINARY_DIR}/reference.csv")

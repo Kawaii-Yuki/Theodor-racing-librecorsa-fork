@@ -31,3 +31,9 @@
 - docs/M1.2_CONTACT.md와 docs/PROGRESS.md 변경. [실행 명령 및 결과](M1.2_CONTACT.md). Node 24 권한 제한 모드에서 독자 4륜 직진 모델과 원본 접지·타이어 계산을 2회 실행, 종료 0 및 출력 일치. M1.3용 단위·입력·해시·간격별 차이 기록.
 - Node require.resolve('three') 실패, npm cache에 three 없음. 전체 원본 차량, UE 및 빌드 미실행. 기존 리뷰 설정을 유지해 문서만 커밋.
 - 다음 M1.2 작업은 Three.js 의존성과 기본 config 데이터를 분리한 VehiclePhysics 참조 구성. 전체 차량과 C++ parity 미완료.
+
+## 2026-12-18 — 합성 직진 비교기 준비
+- native/README.md, native/tests/reference.mjs, native/core/straight.hpp, native/tests/parity.cpp, native/CMakeLists.txt 및 이 문서. M1.2 합성 참조를 실행 파일로 분리하고 M1.3 및 M2의 직진 비교 골격을 먼저 준비함. 전체 단계 완료 처리 없음.
+- Node 24.24.0에서 node --permission --allow-fs-read=. native/tests/reference.mjs --csv 실행 성공. 해시 일치 및 500행 확인. stripTypeScriptTypes 실험 경고. g++ -std=c++20 -Wall -Wextra -pedantic -fsyntax-only native/tests/parity.cpp 성공. 빌드/링크/CTest/UE 미실행. CMake 미설치.
+- 외부 리뷰 방지용 [skip ci] 커밋 사용. 향후 코드 push도 유료 호출 방지 필요. 워크플로 설정 변경 없음.
+- 다음은 M1.2 전체 차량 설정과 데이터 의존 분리. 빌드 허용 후 native/README.md의 비교 및 실패 경로 검사 필요. C++ 결과 및 허용오차 미검증.
