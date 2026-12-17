@@ -12,7 +12,7 @@
 | suspension-kinematics.ts | 더블 위시본 3D 하드포인트, 조향/캠버·롤센터 |
 | runtime/sim-protocol.ts, sim-runtime.ts, sim-worker.ts | 순수 메시지 계약, 4ms 워커 스케줄링, 렌더 분리 |
 | lut.ts, auto-gearbox.ts, brake-physics.ts, aero-wake.ts | 보간·변속·제동·공력 후보 |
-원본 주석 기준 VehiclePhysics의 외부 물리 스텝 500Hz(2ms), 4개 2kHz(0.5ms) 서브스텝. 워커 스케줄러 250Hz(4ms)는 별개 계층이다. 실제 호출 그래프와 제어 주기는 M1에서 확인한다. 모든 파일의 전이 의존성 분석은 미완료.
+M1.1 정적 코드 분석으로 F12026CarSim 경로의 250Hz(4ms) 런타임 → 500Hz(2ms) 제어 및 VehiclePhysics outerStep → 2kHz(0.5ms) substep을 확인했다. 정상 4ms 틱당 8 substeps. Worker wake/report의 실제 주기는 wall-clock 및 누산 상태에 따라 달라진다. [상세 의존성·호출 근거 및 다음 실행 계약](M1.1_DEPENDENCIES.md). 전이 의존성 전체와 실제 수치/성능은 미검증. 기본 config 및 suspension의 LC26 데이터가 rain pack에 연결되므로 독자 데이터와 계약 분리가 선행되어야 한다.
 
 ## 제안 구조 (미생성)
 - native/core/ : 표준 C++20(제안), SI, math/geometry, integrator, suspension, tyres, drivetrain, aero, state 및 ground-query 인터페이스. UE/Three.js/DOM/네트워크에 의존하지 않는다.

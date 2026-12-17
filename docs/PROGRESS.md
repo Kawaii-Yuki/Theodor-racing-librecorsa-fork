@@ -9,11 +9,17 @@
 - 이 커밋은 초기 계획 문서 6개만 추가하도록 준비. 기존 코드, 자산, LICENSE, CREDITS, main을 수정하지 않는다.
 - 실행한 검증: GitHub API를 통한 파일/커밋/디렉터리 읽기. 아직 로컬 clone/npm 설치/컴파일/레퍼런스 테스트/UE 실행은 하지 않았다. 물리 정확도나 실제 성능은 미검증.
 
-## 다음 작업: M1.1
-1) 기준 ref에서 VehiclePhysics.ts, F12026CarSim.ts, F12026CarConfig.ts, ContactPatch.ts, brush-tyre.ts, suspension-kinematics.ts, runtime/sim-protocol.ts, sim-runtime.ts의 imports 및 호출 경로만 수집.
-2) 순수 타입·수학 / Three.js math·geometry / 브라우저·트랙 / 외부 데이터 의존으로 분류하고 최소 이식 그래프 작성.
-3) 250Hz worker·500Hz physics·2kHz substep 실제 호출을 검증하고 문서에 근거 경로/함수 기록. 코드는 아직 바꾸지 않는다.
-4) 다음 단계에 필요한 정확한 실행 명령·최소 테스트를 기록. 모든 자산·외부 계수는 allowlist 전까지 제외.
+## M1.1 — 물리 의존성 및 호출 주기 분석 (완료: 정적 조사)
+- 날짜: 2026-12-18 KST. 작업 시작 HEAD 6865a64ac6094e919b5afdfae8d21013b8307bfb, 분석 소스는 MIT 기준 SHA로 한정.
+- 변경 파일: docs/M1.1_DEPENDENCIES.md (상세 근거), docs/ARCHITECTURE.md, docs/PROGRESS.md, docs/ROADMAP.md. 문서만 변경.
+- 검증: GitHub API로 branch ref, commit/tree 및 기준 핵심 소스 imports/함수·관련 스크립트 읽기. 250Hz runtime → 500Hz 제어 & outer step → 2kHz substep 확인(F12026CarSim 경로). 정상 4ms 틱당 8 substeps. 제한 및 FFB/입력 edge 처리 기록.
+- 확인: config 및 suspension 기본값이 외부 rain pack·데이터에 연결됨. 전체 transitive graph/권리 검증은 미완료이며 제한 데이터 사용 금지.
+- 미실행: clone/install, build, verify scripts, 수치·성능 테스트, UE, hosted assets, 외부 AI/유료 서비스. 테스트 PASS를 주장하지 않음.
+
+## 다음 작업: M1.2
+- [M1.1 분석](M1.1_DEPENDENCIES.md) §4의 순서와 차단 조건에 따라 Node 24/lockfile/Actions 확인 및 독자 합성 차량·flat ground로 한 개의 offline headless reference fixture 준비.
+- 기존 registry, restricted data import/hosted runner 피하기. 안전한 의존성 분리 필요 시 기록하고 차단된 실행은 하지 않는다. 정확한 실행 명령 후보와 최소 검증은 분석 문서 참조.
+- M1.2 미착수. 사용자 승인 범위를 넘어 구현/실행하지 않음.
 
 ## 차단 및 주의
 - UE 버전, 컴파일러/환경, 제품명, 독자 차량 데이터, 출시 범위 미확정.
