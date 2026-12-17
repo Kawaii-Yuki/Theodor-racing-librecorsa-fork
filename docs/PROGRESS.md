@@ -16,10 +16,10 @@
 - 확인: config 및 suspension 기본값이 외부 rain pack·데이터에 연결됨. 전체 transitive graph/권리 검증은 미완료이며 제한 데이터 사용 금지.
 - 미실행: clone/install, build, verify scripts, 수치·성능 테스트, UE, hosted assets, 외부 AI/유료 서비스. 테스트 PASS를 주장하지 않음.
 
-## 다음 작업: M1.2
-- [M1.1 분석](M1.1_DEPENDENCIES.md) §4의 순서와 차단 조건에 따라 Node 24/lockfile/Actions 확인 및 독자 합성 차량·flat ground로 한 개의 offline headless reference fixture 준비.
-- 기존 registry, restricted data import/hosted runner 피하기. 안전한 의존성 분리 필요 시 기록하고 차단된 실행은 하지 않는다. 정확한 실행 명령 후보와 최소 검증은 분석 문서 참조.
-- M1.2 미착수. 사용자 승인 범위를 넘어 구현/실행하지 않음.
+## M1.2 진행 중 (2026-12-18 KST)
+- docs/M1.2_SMOKE.md 및 이 문서 변경. Node --version v24.24.0, package-lock v3 헤더 확인. [재현 명령과 결과](M1.2_SMOKE.md). node --permission --allow-fs-read=. --input-type=module 종료 0. 원본 brush 수식과 독자 합성 평지 모델 1초, 4ms/2ms 묶음 일치.
+- 리뷰 workflow 파일은 Markdown 제외, 활성 상태 API는 404로 미확인. 코드 push 전 유료 리뷰 차단 확인 필요. 빌드, 설치, 외부 서비스 실행 없음.
+- 다음 한 작업은 원본 VehiclePhysics 생성에 필요한 합성 config 및 지면 인터페이스 분리. 기본 데이터와 제한 곡선의 런타임 의존 미해결. 전체 차량 테스트와 M1.3 미착수.
 
 ## 차단 및 주의
 - UE 버전, 컴파일러/환경, 제품명, 독자 차량 데이터, 출시 범위 미확정.
