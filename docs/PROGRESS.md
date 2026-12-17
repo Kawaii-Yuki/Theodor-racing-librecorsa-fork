@@ -26,3 +26,8 @@
 - 원본의 몇몇 physics config/tyre curve는 별도 권리. 원본 hosted assets, 배포 스크립트, 외부 AI review를 실행하지 않는다.
 - 모델별 분담은 수동 인계. 자동 스케줄링이나 사용량 예약 미설정.
 - 후속 작업은 날짜 / 작업 ID / 변경 파일 / 명령·결과 / 미검증 항목 / 다음 작업 / 차단 사유를 추가.
+
+## M1.2 추가 검증 2026-12-18 KST
+- docs/M1.2_CONTACT.md와 docs/PROGRESS.md 변경. [실행 명령 및 결과](M1.2_CONTACT.md). Node 24 권한 제한 모드에서 독자 4륜 직진 모델과 원본 접지·타이어 계산을 2회 실행, 종료 0 및 출력 일치. M1.3용 단위·입력·해시·간격별 차이 기록.
+- Node require.resolve('three') 실패, npm cache에 three 없음. 전체 원본 차량, UE 및 빌드 미실행. 기존 리뷰 설정을 유지해 문서만 커밋.
+- 다음 M1.2 작업은 Three.js 의존성과 기본 config 데이터를 분리한 VehiclePhysics 참조 구성. 전체 차량과 C++ parity 미완료.
