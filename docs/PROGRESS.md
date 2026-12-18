@@ -46,3 +46,6 @@
 ## 2026-12-18 M2.1–3 component trials
 - native/core/{mechanics,sweep}.hpp, native/tests/{components.cpp,full.mjs}, native/CMakeLists.txt. Same Node command with --components instead of --csv, keep lines matching ^[KTP] followed by space in ../build/parts.txt. CMake build and ctest --test-dir ../build -V 2/2. UE reflection quaternion, normalisation, LUT clamp, missing centre, 4 ramp/step patches max error 0, 18 dry slips including lock max normalised error 2.22e-16 at 3000 N. Synthetic load law only sign/scale checks.
 - Synthetic eight-point TS paired bump sweep at 0 steer and .306 m radius generated sweep.hpp every 10 mm. 33 points including withheld 5 mm midpoints max camber/toe/roll height errors 4.029e-5 rad, 3.106e-5 rad, .001486 m. Limited LUT, no general asymmetric 3D solver. Next M2.4 drive and brake energy trials.
+
+## 2026-12-18 M2.4
+- native/core/drive.hpp and tests/drive.cpp, native/CMakeLists.txt. Independent synthetic 5-speed, crank Nm LUT per 1000 rpm, auto shifts, torque split, capped speed bias, brake impulse. CMake build + CTest 3/3, FF FR AWD torque conservation, bias dissipation, power bound at one speed set, shift cut/downshift and no brake reversal. No dynamic clutch or reference differential equivalence. Next M2.5.

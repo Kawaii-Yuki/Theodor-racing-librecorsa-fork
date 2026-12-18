@@ -7,3 +7,6 @@ add_test(NAME straight COMMAND taw_parity "${CMAKE_CURRENT_BINARY_DIR}/reference
 add_executable(components tests/components.cpp)
 target_compile_features(components PRIVATE cxx_std_20)
 add_test(NAME components COMMAND components "${CMAKE_CURRENT_BINARY_DIR}/parts.txt")
+add_executable(drive tests/drive.cpp)
+target_compile_features(drive PRIVATE cxx_std_20)
+add_test(NAME drive COMMAND drive)
