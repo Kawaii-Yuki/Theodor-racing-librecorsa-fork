@@ -18,3 +18,6 @@
 | M6 | 배포 감사 | 신규/외부 코드·에셋 license allowlist, EULA 및 배포 검사, 패키징 검증 |
 
 작업 크기: 한 작업에서 한 모듈/한 fixture만 먼저. 광범위 검색·빌드·네트워크 자동화는 필요성과 비용 검토 후. UE 실제 빌드는 엔진 설치 및 실행 가능 환경 확인 후. 사용량 잔량을 추정해 보장하지 않는다.
+
+## Playable Alpha milestone
+Local Win64 time trial and 8 kHz regression suite delivered. Next profile a foreground run without competing games and test bindings, clutch and audible balance on hardware. Future work includes true glazing and instrument materials, independent structure collision, improved low-grip guidance, persistent setup profiles and a wheel backend. M6 remains local only.

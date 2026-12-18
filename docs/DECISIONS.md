@@ -24,3 +24,6 @@ Dry synthetic 1200 kg development probe. One C++ authority, body angular rates i
 
 ## ADR-008 — 적분 프로필과 GitHub 검증
 원본 4회와 추가 16회 프로필을 분리한다. 외부 500 Hz와 차량·입력·오차 한계를 유지하고 각 해상도의 TS와 C++을 대조한다. 수렴을 통과하지 못한 32회는 채택하지 않는다. 16회는 명시적 선택이며 기본 4회 수치 동등성 실패가 남는다. verify-matrix.ps1은 어느 한 프로필이라도 실패하면 실패를 보고한다. 이번 사용자 승인에 따라 비공개 포크의 ue5-mit-dev에만 fast-forward push한다. Claude workflow push 제외, job 차단과 skip ci를 사용하며 배포 workflow·main·저장소 전체 설정은 변경하지 않는다.
+
+## Alpha timing
+Long D3D12 frame gaps under contention caused both UE delta clamping and the original 100 ms per-call limit to omit time. Retain Clock and the reference session API. Add Session.advance for elapsed game time, with deterministic chunking and individual 2 ms lap crossings. Endurance compares 60 Hz and 144 Hz to two-second stalls. Frame catch-up cannot reconstruct input changes that occurred between samples.

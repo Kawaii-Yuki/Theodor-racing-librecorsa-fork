@@ -34,3 +34,7 @@ Core 고정 스텝 2ms, 서브스텝 0.5ms를 초기 참조값으로 사용하�
 ## 2026-12-18 구현 상태
 - native/core/vehicle.hpp의 Vehicle이 물리 상태를 소유한다. drive.hpp, linkage.hpp, tyre.hpp, steering.hpp, mechanics.hpp가 계산을 분담한다. 게임은 session.hpp의 브러시 모델, 시험은 고정된 합성 MF 조건을 사용한다. 단일 구동축은 8회 제약 풀이, AWD는 단순 배분과 반사 관성 근사다. 건조 합성 지오메트리 전용이며 모든 차량의 범용 해석기가 아니다.
 - race.hpp가 코스, 게이트, 셋업을 맡는다. unreal/의 TAWVehicleDynamics 플러그인은 실시간 입력, HUD, 절차 생성 블록과 카메라를 연결한다. 자세는 4 ms 구간 안에서 보간하고 랩 판정은 2 ms 이력을 읽는다. 열·마모와 공력은 게임용 간이 모델이다. 패키지 명세, 테스트 결과와 차단점은 PROGRESS 및 M2.5_DIAGNOSTICS 참조.
+
+## Alpha
+The UE pawn samples input. Session.advance breaks monotonic elapsed time into at most 80 ms calls to the original Clock. Commands and course crossings update at 500 Hz, wheel integration at 8 kHz. Poses and wheel angles interpolate the last 4 ms pair. The benchmark driver is separate from the visual Guide. A suspension above 10 s pauses and records dropped time.
+Quay owns road bands and planar barrier response. The player uses one kinematic presentation pawn with no Chaos body integration. AlphaVisual builds meshes at runtime. Sound synthesises mono signed 16-bit PCM at 48 kHz on the game thread into a procedural sound wave. Avoid feeding render or audio decisions back into the model.

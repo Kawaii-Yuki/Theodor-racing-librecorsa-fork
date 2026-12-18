@@ -125,3 +125,6 @@ Player mode adds rear 1900 Nm handbrake per wheel, manual shifts, reverse and cl
 
 ## Connect North Quay presentation and recover fixed steps across render stalls
 Added the procedural coupe, scenery, adaptive HUD, chase and driver cameras, synthesised audio queue, garage controls and bind capture. D3D12 initial run exposed UE delta clamping during severe contention and an additional 100 ms Clock cap. Session.advance chunks measured wall intervals and samples feedback and gate crossings per tick. Original clock and comparison thresholds retained. Release and Debug 13/13 including 180 s, two valid laps, 1,440,000 substeps and matching 60/144 Hz versus 2 s stalls. UE TAW.Simulation.Core Success via commandlet. Engine startup separately logged Condition failed before automation. Local source inventory passed.
+
+## 2026-12-18 Alpha Win64 acceptance and local CI record
+See docs/ALPHA.md and docs/ALPHA_TESTS.md for feature limits, commands, timings, startup diagnostic and next verification. Final Development package succeeded. Offscreen RX 9070 XT 900p 45.08 FPS and 4.94 FPS slowest 1%. 720p reduced settings 37.27 and 4.33. NullRHI 119.98 ticks/s. Zero dropped time on all final benchmark intervals. Renderer stalls remain unresolved. No external assets, distribution or remote review.

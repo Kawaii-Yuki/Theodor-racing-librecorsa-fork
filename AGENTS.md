@@ -20,3 +20,7 @@
 - 각 작업은 한 기능·한 검증 묶음에 한정. 실패 시 원인과 재현법 기록; 동일 실패 횟수만으로 중단하지 않는다. 가설 수립, 수정, 재검증을 반복하고 막히면 독립 작업 후 재검토한다. 허용오차 완화 및 검증 우회 금지. 광범위 테스트는 마일스톤에서만. 비용/시간이 큰 실행 전 승인.
 - 끝날 때 PROGRESS.md에 날짜, 작업 ID, 변경 파일, 실행한 명령/결과, 미실행 테스트, 다음 한 작업, 차단 요인을 기록하고 결정을 바꾸었으면 DECISIONS.md도 갱신한다. 확인되지 않은 테스트를 PASS라 하지 않는다.
 - 사용자가 잠든 동안에도 승인된 작업 범위 안에서 안전한 문서/코드 변경만 진행; 새로운 비용, 외부 공개, 위험한 변경은 별도 승인.
+
+## Playable Alpha
+- Keep the shipping candidate local. See docs/ALPHA.md for controls. Exercise refined parity, handling, alpha and endurance in both configurations before testing UE.
+- Use separate folders for builds. Record raw frame measurements before rerunning the benchmark. A rendered run and NullRHI have different coverage. Never infer physical controller or speaker behaviour from either.
