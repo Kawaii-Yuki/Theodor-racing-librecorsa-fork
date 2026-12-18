@@ -113,3 +113,6 @@ Refined Release and Debug CTest each passed 10/10 after rebuilding. Original 4-s
 
 ## 2026-12-18 Verify Windows package and measure 8 kHz gameplay
 See UE59-RUN.md. Editor automation passed D3D12 and final NullRHI. UAT Win64 Development archive succeeded after disabling AndroidFileServer to avoid generated mobile settings. Local output matched all 41 archive file SHA-256 hashes before adding notices and instructions. Packaged game exited 0. NullRHI benchmark 240032 steps in 30.005 s with zero dropped time. Rendered game validation deferred while another game is active. No deployment.
+
+## 2026-12-18 Separate driver controls and validate axle tuning at 8 kHz
+Controls now process each 2 ms command independently of the 16 physical substeps. Added per-wheel brake deltas for ABS/ESC, slip-limited throttle, sideslip correction and separate profiles. Chassis setup uses the single supported 1200 kg model. Added axle rates, geometry offsets, camber thrust approximation, differential parameters and raw contact telemetry. Preserved neutral reference parameters and original regression thresholds. Fixed Drive aggregate order after native compilation exposed an initializer mismatch. Refined Release and Debug passed 11/11 including existing 10 and new handling tests. No claim of resolving original 4-substep parity.

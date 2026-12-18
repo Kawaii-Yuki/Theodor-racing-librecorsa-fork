@@ -7,7 +7,13 @@ struct Plane {
     std::optional<double> operator()(V) const { return 0.; }
 };
 struct Vehicle {
-    static constexpr double radius = .32, hubRest = radius - 300 * 9.81 / 205000;
+    static constexpr double totalKg=1200, unsprungKg=35, sprungKg=totalKg-4*unsprungKg;
+    static constexpr double radius = .32, hubRest = radius - (totalKg/4) * 9.81 / 205000;
+    struct Axle {
+        double spring=36000, damper=3000, bar=9000, toe=0, camber=0;
+    };
+    std::array<Axle,2> axle{};
+    Wheels travel{}, ratio{}, alpha{}, heading{};
     V specific{};
     V p{0, .48, 0}, v{}, omega{};
     Q q{};
@@ -55,13 +61,17 @@ struct Vehicle {
         for (int i = 0; i < 4; i++) {
             bool front = i < 2;
             double d = bump[i];
-            double spring = 265 * 9.81 + 36000 * d + 3000 * rate[i] + 9000 * (d - bump[i ^ 1]) +
+            travel[i] = d;
+            const auto &a = axle[i/2];
+            double spring = (sprungKg/4) * 9.81 + a.spring * d + a.damper * rate[i] + a.bar * (d - bump[i ^ 1]) +
                             90000 * std::max(0., d - .06) + 120000 * std::min(0., d + .09);
             V arm = arms[i];
             auto &rubber = tyres[i];
             double sign = i % 2 ? 1. : -1.;
             auto kin = linkage(d, front ? command : 0, sign, rubber.lastRadius);
-            double angle = kin.kp.angle;
+            double angle = kin.kp.angle + sign * a.toe;
+            heading[i] = angle;
+            ratio[i] = alpha[i] = 0;
             V f = q.rot({std::sin(angle), 0, std::cos(angle)});
             auto hit = patch(road, p + arm, V{f.x, 0, f.z}.unit());
             V micro = rough ? texture(p + arm, rubber.length) : V{};
@@ -85,11 +95,15 @@ struct Vehicle {
                 V speed = v + q.rot(omega).cross(foot);
                 double psi =
                     (front ? steerRate : 0) + (own - rubber.twist.prev) / dt + q.rot(omega).dot(hit->n);
-                double lean = -sign * kin.lean + std::asin(std::clamp(up.dot(side), -1., 1.));
+                const double longitudinal = f.dot(speed), lateral = side.dot(speed);
+                const double denom = std::max(1.,std::abs(longitudinal));
+                ratio[i] = (spin[i]*rolling-longitudinal)/denom;
+                alpha[i] = std::atan2(lateral,denom);
+                double lean = -sign * (kin.lean + a.camber) + std::asin(std::clamp(up.dot(side), -1., 1.));
                 double grip =
                     thermal ? std::clamp(1 - .002 * std::abs(temperature[i] - 70) - .2 * wear[i], .6, 1.)
                             : 1 - .06 * wear[i] - .5 * std::pow(std::max(0., wear[i] - .5), 2);
-                auto g = rubber.solve(dt, f.dot(speed), side.dot(speed), spin[i], rolling, n, depth,
+                auto g = rubber.solve(dt, f.dot(speed), lateral + sign*a.camber*.12*std::abs(longitudinal), spin[i], rolling, n, depth,
                                       lean, psi, magic, grip);
                 slipPower[i] =
                     std::abs(g.x * (spin[i] * rolling - f.dot(speed))) + std::abs(g.y * side.dot(speed));
@@ -121,7 +135,7 @@ struct Vehicle {
             rollingLoss[i] = .012 * n * rolling;
             tireTorque[i] = -fx * rolling;
             angles[i] = angle;
-            double demand = u.brake;
+            double demand = drive.pedal(u.brake,i);
             if (demand > .05 && torques[i] < 0 && spin[i] > 0)
                 demand = std::max(0., demand + .94 * torques[i] / (1600 * (front ? .6 : .4)));
             if (!coupled)
@@ -134,9 +148,9 @@ struct Vehicle {
             double jack =
                 sign * tire.dot(left) * kin.patchRate.x +
                 (tire.dot(forward) - driven) * kin.patchRate.z + driven * kin.hubRate.z -
-                35 * (sign * specific.dot(left) * kin.hubRate.x + specific.dot(forward) * kin.hubRate.z);
+                unsprungKg * (sign * specific.dot(left) * kin.hubRate.x + specific.dot(forward) * kin.hubRate.z);
             spring = (spring - jack) * up.y;
-            vertical[i] += (tire.y - spring - 35 * 9.81) * dt / 35;
+            vertical[i] += (tire.y - spring - unsprungKg * 9.81) * dt / unsprungKg;
             hub[i] += vertical[i] * dt;
             tire.y = spring;
             force = force + tire;
@@ -159,7 +173,7 @@ struct Vehicle {
         for (int i = 0; i < 4; i++)
             wheelMomentum =
                 wheelMomentum + V{std::cos(angles[i]), 0, -std::sin(angles[i])} * (1.3 * spin[i]);
-        specific = {force.x / 1200, force.y / 1060, force.z / 1200};
+        specific = {force.x / totalKg, force.y / sprungKg, force.z / totalKg};
         v = v + (specific - V{0, 9.81, 0}) * dt;
         p = p + v * dt;
         V t = Q{q.v * -1, q.w}.rot(moment) -

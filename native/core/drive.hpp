@@ -8,6 +8,9 @@ struct Pedals {
 using Wheels = std::array<double, 4>;
 struct Drive {
     Layout layout = Layout::rear;
+    double preload = 20, lockScale = 1;
+    std::array<double,4> brakeDelta{};
+    double pedal(double base, int i) const { return std::clamp(base + brakeDelta[i], 0., 1.); }
     int gear = 0;
     double shift = 0, rpm = 900;
     static constexpr std::array ratios{3., 2., 1.4, 1., .8};
@@ -19,7 +22,7 @@ struct Drive {
                 layout == Layout::all ? .5 : ((i == 0) == (layout == Layout::front) ? 1. : 0.);
             if (!share)
                 continue;
-            double limit = 20 + .125 * std::abs(torqueNm * share);
+            double limit = preload + lockScale * .125 * std::abs(torqueNm * share);
             double bias = std::clamp(8 * (speed[i] - speed[i + 1]), -limit, limit);
             out[i] = torqueNm * .5 * share - bias;
             out[i + 1] = torqueNm * .5 * share + bias;
@@ -81,9 +84,9 @@ struct Drive {
         Wheels acc{}, limit{};
         for (int i = 0; i < 4; i++) {
             double credit =
-                (i == l || i == r) && u.brake > .05 ? std::max(0., -crank) * engage * half * .94 : 0;
+                (i == l || i == r) && pedal(u.brake,i) > .05 ? std::max(0., -crank) * engage * half * .94 : 0;
             limit[i] =
-                h * (resistance[i] + std::max(0., 1600 * u.brake * (i < 2 ? bias : 1 - bias) - credit));
+                h * (resistance[i] + std::max(0., 1600 * pedal(u.brake,i) * (i < 2 ? bias : 1 - bias) - credit));
             spin[i] += h * predictedTorque[i] / 1.3;
         }
         for (int it = 0; it < 8; it++) {
@@ -100,7 +103,7 @@ struct Drive {
             spin[l] -= half * (accC - prev) / 1.3;
             spin[r] -= half * (accC - prev) / 1.3;
             double input = -accC * ratio / h;
-            double cap = h * (20 + std::abs(input) * (input >= 0 ? 1 / std::tan(.8726646259971648)
+            double cap = h * (preload + lockScale * std::abs(input) * (input >= 0 ? 1 / std::tan(.8726646259971648)
                                                                  : .6 / std::tan(1.1344640137963142)));
             prev = accD;
             accD = std::clamp(prev - .65 * (spin[l] - spin[r]), -cap, cap);

@@ -4,7 +4,34 @@ namespace taw {
 struct Setup {
     Layout drive = Layout::rear;
     double wing = .15, bodyWidth = 1.76;
+    // Units: N/mm, N s/m, N/mm, degrees per wheel, Nm, multiplier.
+    int preset=-1;
+    std::array<double,12> values{36,36,3000,3000,9,9,0,0,0,0,20,1};
+    static constexpr double minimum[]={18,18,800,800,0,0,-.4,-.4,-4,-4,0,0};
+    static constexpr double maximum[]={105,105,9500,9500,40,40,.4,.4,1,1,120,3};
+    static constexpr double increment[]={1,1,100,100,1,1,.02,.02,.1,.1,5,.1};
+    void select(int index){
+        preset=std::clamp(index,0,2);
+        constexpr double frequency[]={1.85,2.18,2.58}, damping[]={.55,.65,.72};
+        constexpr double sprung=Vehicle::sprungKg/4;
+        double w=2*std::numbers::pi*frequency[preset];
+        for(int i=0;i<2;++i){
+            double k=sprung*w*w*(i?.97:1.03);
+            values[i]=k/1000;
+            values[i+2]=2*damping[preset]*std::sqrt(k*sprung);
+            values[i+4]=k*.001*(.23+.04*preset)*(i?.9:1.1);
+            values[i+6]=i?.08:.0;
+            values[i+8]=(i?-.65:-.85)-.45*preset;
+        }
+        values[10]=10+10*preset;
+        values[11]=.65+.35*preset;
+    }
     void change(int field, int direction) {
+        if(field==3) select((preset+3+direction)%3);
+        if(field>=4 && field<16){
+            int j=field-4;
+            values[j]=std::clamp(values[j]+increment[j]*direction,minimum[j],maximum[j]);
+        }
         if (field == 0)
             drive = Layout((int(drive) + 3 + (direction > 0 ? 1 : -1)) % 3);
         if (field == 1)
@@ -13,6 +40,11 @@ struct Setup {
             bodyWidth = std::clamp(bodyWidth + .02 * direction, 1.6, 2.);
     }
     void apply(Session &s) const {
+        for(int i=0;i<2;++i)
+            s.car.axle[i]={values[i]*1000,values[i+2],values[i+4]*1000,
+                values[i+6]*std::numbers::pi/180,values[i+8]*std::numbers::pi/180};
+        s.car.drive.preload=values[10];
+        s.car.drive.lockScale=values[11];
         s.car.drive.layout = drive;
         s.car.liftArea = wing;
         s.car.dragArea = .64 * (bodyWidth / 1.76) + .18 * wing * wing;

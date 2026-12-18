@@ -43,3 +43,7 @@ add_executable(feedback tests/feedback.cpp)
 target_compile_features(feedback PRIVATE cxx_std_20)
 add_executable(stability tests/stability.cpp)
 target_compile_features(stability PRIVATE cxx_std_20)
+
+add_executable(handling tests/handling.cpp)
+target_compile_features(handling PRIVATE cxx_std_20)
+add_test(NAME handling COMMAND handling)
