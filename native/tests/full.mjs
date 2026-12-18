@@ -1,0 +1,71 @@
+// Local MIT reference only. Never import the production car definitions.
+import {registerHooks,stripTypeScriptTypes} from 'node:module';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const base=new URL('../../src/lib/sim/',import.meta.url);
+const car='f12026-car/';
+const allowed=new Set(('lut tyre-pressure ac-tyre suspension-kinematics brake-physics aero-wake track-evolution wet-tyres sim-realism track-surfaces auto-gearbox road-texture').split(' ')
+  .concat('VehiclePhysics F12026CarConfig TrackColliderQuery ContactPatch steering-torque brush-tyre settle-memo'.split(' ').map(x=>car+x)));
+const hash=x=>createHash('sha256').update(x).digest('hex');
+const sources={}; const pins=JSON.parse(readFileSync(new URL("./sources.json",import.meta.url)));
+registerHooks({
+ resolve(id,ctx){
+   if(id==='three') return {shortCircuit:true,url:new URL('../../../package/build/three.core.js',import.meta.url).href};
+   const url=new URL(id+'.ts',ctx.parentURL).href;
+   if(!url.startsWith(base.href)||!allowed.has(url.slice(base.href.length,-3))) throw Error(id);
+   return {url,shortCircuit:true};
+ },
+ load(url){
+   let source=readFileSync(new URL(url),'utf8').replaceAll('\r\n','\n');
+   const key=url.split('/').pop(); if(pins[key]!==hash(source)) throw Error(key); sources[key]=hash(source);
+   const lines=source.split('\n');
+   if(url.endsWith('/F12026CarConfig.ts')) source=lines.slice(0,939).filter((_,i)=>i!==14).join('\n');
+   if(url.endsWith('/wet-tyres.ts')) source=lines.slice(0,45).concat(lines.slice(112)).join('\n');
+   if(url.endsWith('/suspension-kinematics.ts')) source=lines.filter((_,i)=>i!==138&&(i<145||i>=175)).join('\n')
+     .replace(/const hp =[^;]+;/,'if(rawHardpoints?.length!==8) throw Error("geometry"); const hp=rawHardpoints;');
+   if(url.endsWith('/VehiclePhysics.ts')) source=source.replace('  F12026_CAR_CONFIG,','').replace('options.config ?? F12026_CAR_CONFIG','options.config');
+   if(!url.endsWith('.js')) source=stripTypeScriptTypes(source,{mode:'transform'});
+   if(/LC26_CHASSIS|F1_RAIN_TYRE_PACK|F12026_CAR_CONFIG|GT3_FRONT_HARDPOINTS/.test(source)) throw Error(url);
+   return {shortCircuit:true,format:'module',source};
+ }
+});
+const {VehiclePhysics}=await import('../../src/lib/sim/f12026-car/VehiclePhysics');
+const constant=y=>[[0,y],[10000,y]];
+const geometry={width:.22,radius:.32,rimRadius:.22,verticalRateScale:1};
+const tyre={name:'Test',shortName:'S',tyre_compound:'soft',front:geometry,rear:geometry,
+ modelData:{Dy0:1,Dx0:1,lsExpY:.9,lsExpX:.9,Fz0:3000,pKy2:2,slip_ratio_limit:.1,friction_limit_angle:7,
+ new_combined:false,fx_shift_SA:0,fx_scale_SA:1,fy_shift_SR:0,fy_scale_SR:1,use_slip_falloff:false,falloff_level:1,falloff_slope:0,
+ relaxationLengthX:.25,relaxationLengthY:.3,rollingResistance:.012,verticalDamping:1300},
+ thermalData:{thermalPerformanceCurve:constant(1),optimalTempC:[25,45],surfaceHeatCapacity:4500,coreHeatCapacity:16000,slipHeatShare:.45,hysteresis:.01,surfaceToCore:50,surfaceCooling:[12,1],coreCooling:[5,.5],thermalVerticalK:0,thermalVerticalRefC:30},
+ pressureData:{optimalPsi:30,pressureSpringCurve:constant(205000),pressureGripSensitivity:0,coldRefC:25},
+ camberData:{camberGain:0,contact_camber_c1:0,contact_camber_c2:0,dcamber0:0,dcamber1:0,dcamber0_x:0,dcamber1_x:0}};
+const axle={type:'DWB',actuation:'push_rod',staticCamber:0,camberGainKinematic:0,
+ hardpoints:[[.42,.14,.18],[.42,.14,-.18],[.5,-.1,.2],[.5,-.1,-.2],[.08,.16,0],[.05,-.1,0],[.5,0,-.12],[.05,0,-.12]],
+ springs:{wheel_rate:36000,helper_rate:100000,helper_range:0},heave:{rate:0,gap:.1,packerGap:.1,packerRate:0},
+ bumpStop:{range:.06,rate:90000,progression:0},droopTravel:.09,rollCentreHeight:.06,arb:9000};
+const damper=n=>({slow_bump:n,fast_bump:n,slow_rebound:n,fast_rebound:n});
+const damp={base:damper(3000),heave:damper(0),roll:damper(0),pitch:damper(0),fastThresholdMs:.2};
+const config={screenName:'Synthetic 1200',chassis:{totalMassKg:1200,frontWeightFraction:.5,wheelbase:2.6,trackWidthFront:1.6,trackWidthRear:1.6,cgHeight:.48,
+ inertia:{pitch:1600,roll:520,yaw:1800},unsprungMassFront:35,unsprungMassRear:35,wheelInertiaFront:1.3,wheelInertiaRear:1.3,maxRoadWheelDeg:28,steeringRatio:14},
+ engine:{powerCurve:[[0,0],[2000,45],[6000,140],[7000,130]],coastCurve:constant(25),throttleResponseCurve:[[0,0],[1,1]],idleRpm:900,inertia:.23,limiterCutS:.05},
+ ers:{torqueLut:constant(0),coastLut:constant(0),ERS_MAX_DEPLOY:0,maxHarvestW:0,ERS_MAX_CHARGE:1000,deployPerLapJ:1000,harvestPerLapJ:1000,deployEfficiency:1,harvestEfficiency:1,liftThrottle:0,topGearLiftHarvestW:0},
+ performanceModes:Object.fromEntries(['PSH','RAC','BAL','LIC','CHR'].map(k=>[k,{performance_mode_name:k,deployFraction:0,deployVsSpeed:constant(0),socFloor:0,brakeHarvestScale:0,liftHarvestScale:0,topGearClipHarvestW:0,partThrottleHarvestW:0,coastTorqueScale:1,ebbOffset:0}])),
+ gearbox:{ratios:[3,2,1.4,1,.8],reverse:-3,finalDrive:3.6,shiftTimeS:.1,shiftTorqueFraction:0,neutralS:.05,clutchReleaseS:.08,clutchHomeS:.1,efficiency:.94,gears:{redline_rpm:7000,upshift_rpm:6500,downshift_rpm:2200}},
+ clutch:{maxTorqueNm:400,biteRpm:1200,lockRpm:2200},
+ differential:{type:'LSD_Ramp',settings:{power:.25,coast:.15,preload:20,friction_faces:4,power_ramp_deg:50,coast_ramp_deg:65}},
+ brakes:{maxTorqueNm:1600,front_bias:.6,ebbStep:.01,discStartTempC:250},
+ suspensions:{front:axle,rear:axle,dampers_controller:{front:damp,rear:damp}},
+ aero:{front_lift:1,rear_lift:1,drag:1,wings:[],front_target_height:.14,rear_target_height:.14,floorOffsetY:-.34,drsTransitionS:.3,drsCloseThrottle:.8,airDensity:1.2},
+ tyreCompounds:{soft:tyre},compoundSlots:{soft:'soft'}};
+const ground={query(x,z,y,h){Object.assign(h,{height:0,nx:0,ny:1,nz:0,surface:'road',grip:1});return true}};
+const sim=new VehiclePhysics({config,ground});
+sim.reset(0,0,0,10);
+const rows=[];
+for(let i=0;i<1000;i++){
+ sim.step(.002,{throttle:i<500?.4:0,brake:i>=750?.35:0,steer:i>=500&&i<750?.08:0});
+ const row=[...sim.position.toArray(),...sim.velocity.toArray(),...sim.quaternion.toArray(),...sim.wheels.map(w=>w.omega),sim.takeFfbAverage()];
+ if(!sim.stateIsSane()||!row.every(Number.isFinite)) throw Error(i+' '+row);
+ rows.push(row);
+}
+if(hash(JSON.stringify(rows))!=="70cc2ae2bfba5a39095b06f19cf3c73ea2e346267c0d532c448cd0ff08fa86e2") throw Error("full trace divergence");
+if(process.argv.includes("--csv")) console.log(rows.map(row=>row.join(",")).join("\n")); else console.log(hash(JSON.stringify(sources)),hash(JSON.stringify(config)),hash(JSON.stringify(rows)),[499,749,999].map(i=>rows[i].slice(0,6)));
