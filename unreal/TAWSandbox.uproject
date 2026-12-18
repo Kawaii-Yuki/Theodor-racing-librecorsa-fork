@@ -1,5 +1,5 @@
 {
   "FileVersion": 3,
   "Modules": [{"Name":"TAWSandbox","Type":"Runtime","LoadingPhase":"Default"}],
-  "Plugins": [{"Name":"TAWVehicleDynamics","Enabled":true},{"Name":"ProceduralMeshComponent","Enabled":true}]
+  "Plugins": [{"Name":"AndroidFileServer","Enabled":false},{"Name":"TAWVehicleDynamics","Enabled":true},{"Name":"ProceduralMeshComponent","Enabled":true}]
 }
