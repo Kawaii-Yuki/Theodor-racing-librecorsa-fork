@@ -15,3 +15,6 @@ UE/Chaos 직접 구현 대신 engine-agnostic C++와 headless 검증 후 어댑�
 
 ## ADR-005: 외부 CI/서비스 차단 (초기 채택)
 기준에 .github/workflows/claude-review.yml(외부 API 키 사용 시 비용), deploy-pages.yml(main/master push 또는 수동 배포)이 있다. 자동 리뷰/원본 배포/호스팅 API를 켜지 않는다. 지금은 문서 변경만, 워크플로우 파일 손대지 않음. 첫 코드 push 이전 저장소 Actions 상태 확인 및 로컬/안전한 CI 구성 결정. 별도 승인 없이 repo 전체 설정 변경 금지.
+
+## ADR-006 — M2.5 local comparison (2026-12-18)
+Dry synthetic 1200 kg development probe. One C++ authority, body angular rates in local axes, world vertical hub states, 4 ms clock with two 2 ms ticks and four 0.5 ms substeps each. Frame time above 100 ms is recorded and discarded. Disabled aero area for wingless reference. Steering bump LUT from paired travel is an approximation. Use normalised substep mean for comparison only. Never route this signal to hardware. Provisional engineering gates (position .05 m, speed vector .1 m/s, attitude .01 rad, spin 1 rad/s, normalised FFB .5) set for failure discovery, no claim of physical accuracy. Reassess against component data before adoption. No broadening to pass.

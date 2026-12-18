@@ -68,7 +68,7 @@ for(let i=0;i<1000;i++){
  rows.push(row);
 }
 if(hash(JSON.stringify(rows))!=="70cc2ae2bfba5a39095b06f19cf3c73ea2e346267c0d532c448cd0ff08fa86e2") throw Error("full trace divergence");
-if(process.argv.includes("--csv")) console.log(rows.map(row=>row.join(",")).join("\n")); else console.log(hash(JSON.stringify(sources)),hash(JSON.stringify(config)),hash(JSON.stringify(rows)),[499,749,999].map(i=>rows[i].slice(0,6)));
+if(process.argv.includes("--csv")) console.log(rows.map(row=>row.join(",")).join("\n")); else if(!process.argv.includes("--components")) console.log(hash(JSON.stringify(sources)),hash(JSON.stringify(config)),hash(JSON.stringify(rows)),[499,749,999].map(i=>rows[i].slice(0,6)));
 
 if(process.argv.includes('--components')){
  const {buildDoubleWishboneHardpoints,solveAxleKinematics3D}=await import('../../src/lib/sim/suspension-kinematics');

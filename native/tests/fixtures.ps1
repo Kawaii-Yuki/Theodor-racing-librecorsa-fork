@@ -1,0 +1,11 @@
+# PowerShell 7, from repository root, after CMake configure
+param([string]$BuildDir = '../build')
+$ErrorActionPreference = 'Stop'
+function Write-TrialFixture($ScriptPath,$Mode,$FileName,$Count) {
+    $rows = @(node --permission --allow-fs-read=. --allow-fs-read=../package/build/three.core.js $ScriptPath $Mode)
+    if ($LASTEXITCODE -ne 0 -or $rows.Count -ne $Count) { throw "Fixture failed $FileName" }
+    Set-Content -LiteralPath (Join-Path $BuildDir $FileName) -Value $rows -Encoding utf8NoBOM
+}
+Write-TrialFixture native/tests/reference.mjs --csv reference.csv 500
+Write-TrialFixture native/tests/full.mjs --components parts.txt 55
+Write-TrialFixture native/tests/full.mjs --csv full.csv 1000

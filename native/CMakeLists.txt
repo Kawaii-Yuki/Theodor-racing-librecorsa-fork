@@ -10,3 +10,7 @@ add_test(NAME components COMMAND components "${CMAKE_CURRENT_BINARY_DIR}/parts.t
 add_executable(drive tests/drive.cpp)
 target_compile_features(drive PRIVATE cxx_std_20)
 add_test(NAME drive COMMAND drive)
+add_executable(trial tests/trial.cpp)
+target_compile_features(trial PRIVATE cxx_std_20)
+add_test(NAME full_parity COMMAND trial "${CMAKE_CURRENT_BINARY_DIR}/full.csv")
+add_test(NAME scenarios COMMAND trial "${CMAKE_CURRENT_BINARY_DIR}/full.csv" --scenarios)

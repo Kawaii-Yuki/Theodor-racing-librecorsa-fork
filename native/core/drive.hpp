@@ -36,7 +36,7 @@ struct Drive {
    double gas=std::clamp(throttle,0.,1.);
    double crank=gas*lut(torque,rpm*.001)-(1-gas)*25*std::clamp((road-900)/800,0.,1.);
    if(shift||rpm>7000)crank=0;
-   return distribute(crank*ratio*(crank>=0?.94:1/.94),w);
+   return distribute(crank*ratio*(crank>=0?.94:1.),w);
  }
  static double brake(double omega,double pedal,bool front,double h){
    double dw=1600*(front?.6:.4)*std::clamp(pedal,0.,1.)*h/1.3;

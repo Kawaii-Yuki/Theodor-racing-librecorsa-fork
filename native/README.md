@@ -20,3 +20,6 @@ ctest --test-dir out -C Release --output-on-failure
 The C++ fixture assumes constant normal load on flat ground. It specialises the MIT brush law for zero lateral slip, no falloff and a 0.1 peak. It does not model steering, load transfer or the full VehiclePhysics solver. The comparator accepts absolute difference up to 1e-9 plus 1e-10 times the absolute reference value per component. These provisional double-precision thresholds need calibration on first execution. Exit 1 indicates divergence and 2 indicates malformed or missing input. Test the failure paths with a changed speed and a truncated copy of the CSV.
 
 Upstream MIT source at 70b4bf7fb42e410c91782687f49af1bb3ae0161b: src/lib/sim/f12026-car/{brush-tyre,ContactPatch}.ts. Retain root LICENSE with any distribution. Synthetic parameters and harness created for this project. Keep generated files out of commits.
+
+## Current full trial
+The instructions above cover straight only. For all five tests use the M2.5 commands in ../docs/PROGRESS.md. Requires Node 24.12, PowerShell 7, source tree src/lib/sim and lockfile-verified three@0.187.0 package/build/three.core.js and package/LICENSE in the checkout parent. Run fixtures.ps1 after configure. Do not use CTest success for individual scenarios as evidence of full parity. The full_parity test currently fails. No hardware output.

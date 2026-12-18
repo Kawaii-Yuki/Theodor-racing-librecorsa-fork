@@ -26,3 +26,7 @@
 ## 각 신규 파일/데이터의 기록
 경로 | 출처 URL + 정확한 commit/version | 저작권자 | SPDX/허가 범위 | 수정 여부 | 의무/notice | 승인 상태. 미확인 항목은 blocked.
 첫 구현 전 import graph와 파일별 제3자 데이터 분리; 배포 전 전체 SBOM/asset manifest, notices, 공식 EULA, 테스트 데이터 provenance 감사. 현재 파일별 전체 감사나 법률 검토는 미완료.
+
+## 2026-12-18 local test scope
+- native/core/mechanics.hpp patch and brush adapted from MIT 70b4bf7fb42e410c91782687f49af1bb3ae0161b ContactPatch.ts and brush-tyre.ts (KhazP 2026, preserve root LICENSE). Other new C++ tests/core and JS/PS harness are project work. sweep.hpp derived from project synthetic points using MIT suspension solver. No product approval.
+- native/tests/sources.json records LF-normalised hashes including original files before in-memory removal of default car, rain and geometry data. These hashes are not a shipping allowlist. Three.js 0.187.0 MIT test only, npm archive integrity from package-lock, licence retained at ../package/LICENSE. Toolchains outside repo. No release audit, notices approval or packaging performed.
