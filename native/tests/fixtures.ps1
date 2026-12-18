@@ -9,3 +9,4 @@ function Write-TrialFixture($ScriptPath,$Mode,$FileName,$Count) {
 Write-TrialFixture native/tests/reference.mjs --csv reference.csv 500
 Write-TrialFixture native/tests/full.mjs --components parts.txt 55
 Write-TrialFixture native/tests/full.mjs --csv full.csv 1000
+Write-TrialFixture native/tests/full.mjs --trace steer.txt 8000

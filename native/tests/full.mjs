@@ -7,6 +7,7 @@ const car='f12026-car/';
 const allowed=new Set(('lut tyre-pressure ac-tyre suspension-kinematics brake-physics aero-wake track-evolution wet-tyres sim-realism track-surfaces auto-gearbox road-texture').split(' ')
   .concat('VehiclePhysics F12026CarConfig TrackColliderQuery ContactPatch steering-torque brush-tyre settle-memo'.split(' ').map(x=>car+x)));
 const hash=x=>createHash('sha256').update(x).digest('hex');
+const tracing=process.argv.includes("--trace"); const trace=[]; if(tracing)globalThis.record=(...args)=>trace.push(args.flat());
 const sources={}; const pins=JSON.parse(readFileSync(new URL("./sources.json",import.meta.url)));
 registerHooks({
  resolve(id,ctx){
@@ -24,6 +25,11 @@ registerHooks({
    if(url.endsWith('/suspension-kinematics.ts')) source=lines.filter((_,i)=>i!==138&&(i<145||i>=175)).join('\n')
      .replace(/const hp =[^;]+;/,'if(rawHardpoints?.length!==8) throw Error("geometry"); const hp=rawHardpoints;');
    if(url.endsWith('/VehiclePhysics.ts')) source=source.replace('  F12026_CAR_CONFIG,','').replace('options.config ?? F12026_CAR_CONFIG','options.config');
+   if(tracing&&url.endsWith('/VehiclePhysics.ts'))source=source.replace('w.twistRad = stepPatchTwist', 'w.audit=[h,psiRate,absVx,w.patchHalfLengthM,.5*(muX+muY)*fz,cfa,cfk,w.twistRad];w.twistRad = stepPatchTwist').replace('ffbMz += tyreKingpinNm',`
+     globalThis.record(i,w.isLeft?-1:1,w.steerRad,w.loadedRadius,kin.kpiRad,kin.casterRad,kin.kingpinScrubM,kin.kingpinTrailM,
+     fx,fy,fz,w.mz,w.mzTwist,w.mx,w.gyroSteerNm,tyreKingpinNm,
+     ...[_n,_fw,_lw].map(axis=>[_ex.dot(axis),_ey.dot(axis),_ez.dot(axis)]),w.deflection,w.combinedSlip,w.omega,w.hubY,w.camberLeftRad,w.audit);
+     ffbMz += tyreKingpinNm`);
    if(!url.endsWith('.js')) source=stripTypeScriptTypes(source,{mode:'transform'});
    if(/LC26_CHASSIS|F1_RAIN_TYRE_PACK|F12026_CAR_CONFIG|GT3_FRONT_HARDPOINTS/.test(source)) throw Error(url);
    return {shortCircuit:true,format:'module',source};
@@ -60,7 +66,7 @@ const config={screenName:'Synthetic 1200',chassis:{totalMassKg:1200,frontWeightF
 const ground={query(x,z,y,h){Object.assign(h,{height:0,nx:0,ny:1,nz:0,surface:'road',grip:1});return true}};
 const sim=new VehiclePhysics({config,ground});
 sim.reset(0,0,0,10);
-const rows=[];
+trace.length=0; const rows=[]; if(tracing)console.error(sim.position.toArray(),sim.velocity.toArray(),sim.quaternion.toArray());
 for(let i=0;i<1000;i++){
  sim.step(.002,{throttle:i<500?.4:0,brake:i>=750?.35:0,steer:i>=500&&i<750?.08:0});
  const row=[...sim.position.toArray(),...sim.velocity.toArray(),...sim.quaternion.toArray(),...sim.wheels.map(w=>w.omega),sim.takeFfbAverage()];
@@ -68,7 +74,7 @@ for(let i=0;i<1000;i++){
  rows.push(row);
 }
 if(hash(JSON.stringify(rows))!=="70cc2ae2bfba5a39095b06f19cf3c73ea2e346267c0d532c448cd0ff08fa86e2") throw Error("full trace divergence");
-if(process.argv.includes("--csv")) console.log(rows.map(row=>row.join(",")).join("\n")); else if(!process.argv.includes("--components")) console.log(hash(JSON.stringify(sources)),hash(JSON.stringify(config)),hash(JSON.stringify(rows)),[499,749,999].map(i=>rows[i].slice(0,6)));
+if(tracing){if(trace.length!==8000||trace.some(r=>!r.every(Number.isFinite)))throw Error('trace'); console.log(trace.map(r=>r.join(' ')).join('\n'));}else if(process.argv.includes("--csv")) console.log(rows.map(row=>row.join(",")).join("\n")); else if(!process.argv.includes("--components")) console.log(hash(JSON.stringify(sources)),hash(JSON.stringify(config)),hash(JSON.stringify(rows)),[499,749,999].map(i=>rows[i].slice(0,6)));
 
 if(process.argv.includes('--components')){
  const {buildDoubleWishboneHardpoints,solveAxleKinematics3D}=await import('../../src/lib/sim/suspension-kinematics');
