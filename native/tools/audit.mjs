@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 const plugin='unreal/Plugins/TAWVehicleDynamics/';
 const module=plugin+'Source/TAWVehicleDynamics/';
 const names=['LICENSE','CREDITS.md','unreal/TAWSandbox.uproject','unreal/Config/DefaultEngine.ini','unreal/Config/DefaultInput.ini',
- plugin+'TAWVehicleDynamics.uplugin',...['TAWMode.h','TAWMode.cpp','TAWVehicleDynamics.Build.cs'].map(x=>module+x),
+ plugin+'TAWVehicleDynamics.uplugin',...['AlphaVisual.h','TAWMode.h','TAWMode.cpp','TAWVehicleDynamics.Build.cs'].map(x=>module+x),
  ...['TAWSandbox.Target.cs','TAWSandboxEditor.Target.cs','TAWSandbox/TAWSandbox.Build.cs','TAWSandbox/TAWSandbox.cpp'].map(x=>'unreal/Source/'+x),
- ...'controls drive linkage mechanics race session steering tyre vehicle'.split(' ').map(x=>'native/core/'+x+'.hpp')].sort();
+ ...'controls drive linkage mechanics quay race session sound steering tyre vehicle'.split(' ').map(x=>'native/core/'+x+'.hpp')].sort();
 function check(input){
  assert.deepEqual(input.slice().sort(),names,'Unexpected or missing file');
 }

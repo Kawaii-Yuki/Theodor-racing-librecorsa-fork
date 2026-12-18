@@ -10,56 +10,32 @@
 #include "Modules/ModuleManager.h"
 IMPLEMENT_MODULE(FDefaultModuleImpl,TAWVehicleDynamics);
 
-static UProceduralMeshComponent* Block(AActor* Owner,FName Name,FVector Extent){
- auto* Mesh=NewObject<UProceduralMeshComponent>(Owner,Name);
- if(!Owner->GetRootComponent())Owner->SetRootComponent(Mesh);
- else Mesh->SetupAttachment(Owner->GetRootComponent());
- Mesh->RegisterComponent();
- Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
- TArray<FVector> V,N; TArray<int32> I;
- for(int Axis=0;Axis<3;++Axis)for(int S:{-1,1}){
-   int32 B=V.Num(); FVector Normal=FVector::ZeroVector; Normal[Axis]=S;
-   for(int J=0;J<4;++J){
-     FVector P=Normal; P[(Axis+1)%3]=(J==1||J==2)?1:-1; P[(Axis+2)%3]=(J>=2?1:-1)*S;
-     V.Add(P*Extent); N.Add(Normal);
-   }
-   for(int J:{0,2,1,0,3,2})I.Add(B+J);
- }
- Mesh->CreateMeshSection(0,V,I,N,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>(),false);
- return Mesh;
-}
+#include "AlphaVisual.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundWaveProcedural.h"
+#include "GameFramework/GameUserSettings.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Misc/ConfigCacheIni.h"
+#include "UnrealClient.h"
 ATAWMode::ATAWMode(){DefaultPawnClass=nullptr;HUDClass=ATAWHud::StaticClass();}
 void ATAWMode::BeginPlay(){
  Super::BeginPlay();
  auto* W=GetWorld();
- W->SpawnActor<ADirectionalLight>(FVector::ZeroVector,FRotator(-55,-30,0));
- auto* Road=W->SpawnActor<AActor>();
- Block(Road,TEXT("Surface"),FVector(50000,50000,10));
- Road->SetActorLocation(FVector(0,0,-10));
- const auto& Gates=taw::Circuit::gates;
- for(size_t i=0;i<Gates.size();++i){
-   auto A=Gates[i].ue()*100,B=Gates[(i+1)%Gates.size()].ue()*100;
-   FVector Start(A.x,A.y,0),End(B.x,B.y,0),D=End-Start;
-   FVector Across=FVector::CrossProduct(FVector::UpVector,D.GetSafeNormal());
-   for(int S:{-1,1}){
-     auto* Rail=W->SpawnActor<AActor>();
-     Block(Rail,TEXT("Kerb"),FVector(D.Size()*.5,15,8));
-     Rail->SetActorLocationAndRotation((Start+End)*.5+Across*(S*900.),D.Rotation());
-     auto* Marker=W->SpawnActor<AActor>();
-     Block(Marker,TEXT("Marker"),FVector(30,30,i?100:220));
-     Marker->SetActorLocation(End+Across*(S*900.));
-   }
- }
  if(auto* PC=W->GetFirstPlayerController()){
    auto* Car=W->SpawnActor<ATAWCar>(FVector(0,0,48),FRotator::ZeroRotator);
-   if(Car)PC->Possess(Car);
+   if(Car){Alpha::Venue(W,Car->Paint);PC->Possess(Car);}
  }
 }
 ATAWCar::ATAWCar(){
  Tuning.select(1);
  PrimaryActorTick.bCanEverTick=true;
  SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Frame")));
- auto* Cam=CreateDefaultSubobject<UCameraComponent>(TEXT("Follow"));
+ static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+ Paint=Material.Object;
+ Keys={EKeys::W,EKeys::S,EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::E,EKeys::Q,EKeys::LeftShift,EKeys::C,EKeys::B,EKeys::L,EKeys::BackSpace,EKeys::P,EKeys::R,EKeys::T,EKeys::Enter,EKeys::Down,EKeys::Up,EKeys::Left,EKeys::Right,EKeys::F1,EKeys::F2,EKeys::Gamepad_RightTriggerAxis,EKeys::Gamepad_LeftTriggerAxis,EKeys::Gamepad_LeftX,EKeys::Tab,EKeys::M,EKeys::G,EKeys::H,EKeys::Gamepad_FaceButton_Bottom,EKeys::Gamepad_RightShoulder,EKeys::Gamepad_LeftShoulder,EKeys::Gamepad_FaceButton_Left,EKeys::Gamepad_FaceButton_Right,EKeys::Gamepad_FaceButton_Top};
+ Actions={TEXT("Throttle"),TEXT("Brake"),TEXT("Left"),TEXT("Right"),TEXT("Handbrake"),TEXT("Shift up"),TEXT("Shift down"),TEXT("Clutch"),TEXT("Camera"),TEXT("Look back"),TEXT("Lights"),TEXT("Reset"),TEXT("Pause"),TEXT("Garage"),TEXT("Telemetry"),TEXT("Start"),TEXT("Next"),TEXT("Previous"),TEXT("Decrease"),TEXT("Increase"),TEXT("Disable aids"),TEXT("Rebind"),TEXT("Pad throttle"),TEXT("Pad brake"),TEXT("Pad steer"),TEXT("Next row"),TEXT("Map"),TEXT("Guide"),TEXT("Automatic / manual"),TEXT("Pad handbrake"),TEXT("Pad shift up"),TEXT("Pad shift down"),TEXT("Pad clutch"),TEXT("Pad view"),TEXT("Pad reset")};
+ Cam=CreateDefaultSubobject<UCameraComponent>(TEXT("Follow"));
  Cam->SetupAttachment(RootComponent);
  Cam->SetRelativeLocationAndRotation(FVector(-630,0,260),FRotator(-14,0,0));
 }
@@ -97,7 +73,87 @@ static taw::Pedals Driver(const taw::Vehicle& car,const taw::Circuit& track){
  return controls;
 }
 
+static constexpr uint32 Paints[]={0xf25421,0x0a91ba,0xf1f1e9,0x222635,0x80bc22};
+static const FIntPoint Sizes[]={{1280,720},{1920,1080},{2560,1440},{3840,2160}};
+void ATAWCar::SaveOptions(bool Loading){
+ if(Benchmark)return;
+ for(int I=0;I<Keys.Num();I++){
+   FString K=FString::Printf(TEXT("Action%d"),I),Val;
+   if(Loading){
+     if(GConfig->GetString(TEXT("TAW.Alpha"),*K,Val,GGameUserSettingsIni)){
+       FKey Key{FName(*Val)};if(Key.IsValid())Keys[I]=Key;
+     }
+   }else GConfig->SetString(TEXT("TAW.Alpha"),*K,*Keys[I].ToString(),GGameUserSettingsIni);
+ }
+ if(!Loading)GConfig->Flush(false,GGameUserSettingsIni);
+}
+FString ATAWCar::Option(int Index)const{
+ if(Index>=BindStart)return Actions[Index-BindStart]+TEXT("    /    ")+Keys[Index-BindStart].ToString();
+ const TCHAR* Names[]={TEXT("Manual gearbox"),TEXT("Auto clutch"),TEXT("Auto blip"),TEXT("Guidance"),TEXT("Rotate map"),TEXT("Camera"),TEXT("Speed FOV"),TEXT("Shake"),TEXT("Follow"),TEXT("Paint"),TEXT("Quality 0-4"),TEXT("Resolution"),TEXT("Window mode"),TEXT("FPS (0 uncapped)"),TEXT("VSync"),TEXT("Master"),TEXT("Engine"),TEXT("Gearbox"),TEXT("Tyres"),TEXT("Surface"),TEXT("Air"),TEXT("Impact")};
+ const TCHAR* Lines[]={TEXT("FULL"),TEXT("CORNERS"),TEXT("OFF")};
+ const TCHAR* Views[]={TEXT("Chase"),TEXT("Far"),TEXT("Cockpit"),TEXT("Hood"),TEXT("Bumper")};
+ const TCHAR* Modes[]={TEXT("Exclusive"),TEXT("Borderless"),TEXT("Windowed")};
+ auto On=[](bool B){return B?TEXT("ON"):TEXT("OFF");};
+ FString Values[]={On(Manual),On(AutoClutch),On(Blip),Lines[LineMode],On(MapRotate),Views[View],On(DynamicFov),FString::SanitizeFloat(Shake),FString::FromInt(int(Follow)),FString::FromInt(PaintIndex+1),FString::FromInt(Quality),FString::Printf(TEXT("%dx%d"),Sizes[Resolution].X,Sizes[Resolution].Y),Modes[Mode],FString::FromInt(Limit),On(VSync)};
+ return FString(Names[Index-28])+TEXT("    /    ")+(Index<43?Values[Index-28]:FString::Printf(TEXT("%.0f%%"),Synth.gain[Index-43]*100));
+}
+void ATAWCar::StartRun(){
+ const auto Profiles=Session.controls.profiles;
+ Session=taw::Session{};Session.controls.profiles=Profiles;
+ Tuning.apply(Session);Session.car.integration=taw::Vehicle::Integration::Refined;
+ Session.roadStep=taw::Quay::step;
+ auto& D=Session.car.drive;
+ D.player=true; D.manual=Manual; D.autoClutch=AutoClutch; D.blip=Blip;
+ Line.build(Session.car);
+ PhysicsTime=0;GuideTime=0;Course={};Garage=false;
+ if(ApplyVideo && !Benchmark){
+   auto* Settings=GEngine->GetGameUserSettings();
+   Settings->SetOverallScalabilityLevel(Quality);
+   Settings->SetScreenResolution(Sizes[Resolution]);
+   Settings->SetFullscreenMode(EWindowMode::Type(Mode));
+   Settings->SetFrameRateLimit(Limit);Settings->SetVSyncEnabled(VSync);
+   Settings->ApplySettings(false);ApplyVideo=false;
+ }
+}
+void ATAWCar::Recover(){
+ auto Hit=taw::Quay::sample(Session.car.p);
+ auto P=taw::Quay::point(Hit.index);
+ auto Delta=taw::Quay::point(Hit.index+1)-P;
+ double Distance=std::clamp((Session.car.p-P).dot(Hit.along),4.,std::sqrt(Delta.dot(Delta))-4);
+ Session.car=taw::Vehicle(0,taw::Vehicle::Integration::Refined);
+ Session.car.magic=false;Session.car.thermal=true;Tuning.apply(Session);
+ auto& D=Session.car.drive;D.player=true;D.manual=Manual;D.autoClutch=AutoClutch;D.blip=Blip;
+ Session.controls.intent={};
+ Session.previousPosition=Session.car.p=P+Hit.along*Distance+taw::V{0,.48,0};
+ double A=.5*std::atan2(Hit.along.x,Hit.along.z);
+ Session.previousRotation=Session.car.q=taw::Q{{0,std::sin(A),0},std::cos(A)};
+ Course.invalid=true;Course.next=(Hit.index+1)%9;
+}
 void ATAWCar::Adjust(int Direction){
+ auto Cycle=[&](int& V,int Count){V=(V+Direction+Count)%Count;};
+ if(Field>=BindStart){Capture=true;return;}
+ if(Field>=43){auto& V=Synth.gain[Field-43];V=std::clamp(V+.05*Direction,0.,1.);return;}
+ if(Field>=28){
+   if(Field>=38)ApplyVideo=true;
+   switch(Field){
+     case 28:Manual=!Manual;break;
+     case 29:AutoClutch=!AutoClutch;break;
+     case 30:Blip=!Blip;break;
+     case 31:Cycle(LineMode,3);break;
+     case 32:MapRotate=!MapRotate;break;
+     case 33:Cycle(View,5);break;
+     case 34:DynamicFov=!DynamicFov;break;
+     case 35:Shake=std::clamp(Shake+Direction*.05,0.,1.);break;
+     case 36:Follow=std::clamp(Follow+Direction,3.,25.);break;
+     case 37:Cycle(PaintIndex,5);Alpha::Tint(BodyMesh,Paint,Paints[PaintIndex]);break;
+     case 38:Cycle(Quality,5);break;
+     case 39:Cycle(Resolution,4);break;
+     case 40:Cycle(Mode,3);break;
+     case 41:Limit=std::clamp(Limit+Direction*15,0,360);break;
+     case 42:VSync=!VSync;break;
+   }
+   return;
+ }
  if(Field<16){Tuning.change(Field,Direction);return;}
  if(Field==16){ProfileIndex=(ProfileIndex+Direction+3)%3;return;}
  auto& P=Session.controls.profiles[ProfileIndex];
@@ -115,47 +171,83 @@ void ATAWCar::Tick(float Seconds){
  auto* PC=Cast<APlayerController>(GetController());
  if(!PC)return;
  if(!BodyMesh){
-   BodyMesh=Block(this,TEXT("Body"),FVector(200,88,30));
-   for(int i=0;i<4;i++){
-     auto* WheelMesh=Block(this,FName(*FString::Printf(TEXT("Wheel%d"),i)),FVector(29,12,32));
-     WheelMesh->SetRelativeLocation(FVector(i<2?130:-130,i%2?80:-80,-16));
-     Wheels.Add(WheelMesh);
+   Alpha::Coupe(this);
+   Benchmark=FParse::Param(FCommandLine::Get(),TEXT("TAWBenchmark"));
+   SaveOptions(true);
+   if(!FParse::Param(FCommandLine::Get(),TEXT("nosound"))){
+     Wave=NewObject<USoundWaveProcedural>(this);
+     Wave->SetSampleRate(48000);Wave->NumChannels=1;Wave->Duration=INDEFINITELY_LOOPING_DURATION;
+     Wave->SoundGroup=SOUNDGROUP_Default;
+     Audio=NewObject<UAudioComponent>(this);Audio->bAutoActivate=false;Audio->bIsUISound=true;
+     Audio->SetSound(Wave);Audio->RegisterComponent();
    }
-   Block(this,TEXT("Cabin"),FVector(90,72,26))->SetRelativeLocation(FVector(-18,0,55));
  }
- if(PC->WasInputKeyJustPressed(EKeys::R)){Garage=true;Session.paused=false;}
- if(Garage){
-   if(PC->WasInputKeyJustPressed(EKeys::F1)){
-     for(auto& Pr:Session.controls.profiles)
-       Pr.smooth=Pr.counter=Pr.absOn=Pr.tcs=Pr.esc=false;
+ auto Press=[&](int I){return !Benchmark && PC->WasInputKeyJustPressed(Keys[I]);};
+ auto Held=[&](int I){return !Benchmark && PC->IsInputKeyDown(Keys[I]);};
+ if(Capture){
+   TArray<FKey> List;EKeys::GetAllKeys(List);
+   int J=Field-BindStart;
+   for(const FKey& K:List){
+     bool Axis=J>=22&&J<=24;
+     if(K.IsAxis1D()!=Axis||(!Axis&&!PC->WasInputKeyJustPressed(K))||(Axis&&(!K.IsGamepadKey()||FMath::Abs(PC->GetInputAnalogKeyState(K))<.65)))continue;
+     int Other=Keys.IndexOfByKey(K);
+     if(Other>=0)Keys.Swap(J,Other);else Keys[J]=K;
+     Capture=false;SaveOptions(false);break;
    }
-   if(PC->WasInputKeyJustPressed(EKeys::Tab)||PC->WasInputKeyJustPressed(EKeys::Down))Field=(Field+1)%28;
-   if(PC->WasInputKeyJustPressed(EKeys::Up))Field=(Field+27)%28;
-   if(PC->WasInputKeyJustPressed(EKeys::Left))Adjust(-1);
-   if(PC->WasInputKeyJustPressed(EKeys::Right))Adjust(1);
+   return;
+ }
+ if(Press(13)){Garage=true;Session.paused=false;if(Audio)Audio->Stop();}
+ if(Press(26))MapRotate=!MapRotate;
+ if(Press(27))LineMode=(LineMode+1)%3;
+ if(Press(28)&&!Session.car.drive.reverse){Manual=!Manual;Session.car.drive.manual=Manual;if(!Manual)Session.car.drive.reverse=false;}
+ if(Garage){
+   if(Press(20))for(auto& Pr:Session.controls.profiles)Pr.smooth=Pr.counter=Pr.absOn=Pr.tcs=Pr.esc=false;
+   int Total=BindStart+Keys.Num();
+   if(Press(21))Field=BindStart;
+   if(Press(25)||Press(16))Field=(Field+1)%Total;
+   if(Press(17))Field=(Field+Total-1)%Total;
+   if(Press(18))Adjust(-1);
+   if(Press(19))Adjust(1);
    BodyMesh->SetRelativeScale3D(FVector(1,Tuning.bodyWidth/1.76,1));
    SetActorLocationAndRotation(FVector(0,0,48),FRotator::ZeroRotator);
-   Benchmark=FParse::Param(FCommandLine::Get(),TEXT("TAWBenchmark"));
-   if(!Benchmark&&!PC->WasInputKeyJustPressed(EKeys::Enter)){Session.ffb=0;return;}
-   const auto Profiles=Session.controls.profiles;
-   Session=taw::Session{};Session.controls.profiles=Profiles;Tuning.apply(Session);Session.car.integration=taw::Vehicle::Integration::Refined;Course={};Garage=false;
+   Cam->SetRelativeLocationAndRotation({-540,310,144},FRotator(-11,-29,0));
+   if(!Benchmark&&!Press(15)){Session.ffb=0;return;}
+   StartRun();
  }
- if(PC->WasInputKeyJustPressed(EKeys::T))ShowData=!ShowData;
- if(PC->WasInputKeyJustPressed(EKeys::P))Session.paused=!Session.paused;
- taw::Pedals U{double(PC->IsInputKeyDown(EKeys::W)),double(PC->IsInputKeyDown(EKeys::S)),
-  double(PC->IsInputKeyDown(EKeys::D))-double(PC->IsInputKeyDown(EKeys::A))};
- taw::Pedals Pad{PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis),
-  PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis),PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX)};
+ if(Press(14))ShowData=!ShowData;
+ if(Press(12)){Session.paused=!Session.paused;PhysicsTime=0;}
+ if(Press(8)||Press(33))View=(View+1)%5;
+ if(Press(10))Lights=!Lights;
+ if(Press(11)||Press(34)){Recover();PhysicsTime=0;}
+ auto& Gearbox=Session.car.drive;
+ Gearbox.hand=Held(4)||Held(29)?1:0;
+ Gearbox.clutch=Held(7)||Held(32)?1:0;
+ if(!Session.paused&&(Press(5)||Press(30)))Gearbox.change(1,Session.car.v.dot(Session.car.q.rot({0,0,1})));
+ if(!Session.paused&&(Press(6)||Press(31)))Gearbox.change(-1,Session.car.v.dot(Session.car.q.rot({0,0,1})));
+ taw::Pedals U{double(Held(0)),double(Held(1)),double(Held(3))-double(Held(2))};
+ taw::Pedals Pad{PC->GetInputAnalogKeyState(Keys[22]),PC->GetInputAnalogKeyState(Keys[23]),PC->GetInputAnalogKeyState(Keys[24])};
  const double Now=GetWorld()->GetTimeSeconds();
  if(Pad.throttle>.02||Pad.brake>.02||FMath::Abs(Pad.steer)>.08)PadTime=Now;
- auto Old=Session.car.p;
- auto Steps=Session.ticks;
  const auto Count=Session.car.substeps;
  const double Start=FPlatformTime::Seconds();
- if(Benchmark) Session.frame(Seconds,Driver(Session.car,Course),taw::Device::wheel);
- else if(GetWorld()->GetTimeSeconds()-WheelTime<.1) Session.frame(Seconds,Wheel,taw::Device::wheel);
- else if(Now-PadTime<.5&&!U.throttle&&!U.brake&&!U.steer)Session.frame(Seconds,Pad,taw::Device::pad);
- else Session.frame(Seconds,U,taw::Device::keyboard);
+ double Elapsed=PhysicsTime>0?Start-PhysicsTime:0.;
+ PhysicsTime=Start;
+ // An app suspend is a pause, not a request to drive minutes with stale input.
+ if(Elapsed>10){Session.paused=true;Session.clock.dropped+=Elapsed;}
+ const bool WheelActive=Now-WheelTime<.1;
+ const bool PadActive=Now-PadTime<.5&&!U.throttle&&!U.brake&&!U.steer;
+ Session.advance(Elapsed,[&]{
+   auto Old=Session.car.p;
+   if(Session.ticks%2==0)for(int I=0;I<4;I++){
+     OldRoll[I]=Spins[I];OldSteer[I]=Session.car.heading[I];OldTravel[I]=Session.car.travel[I];
+   }
+   if(Benchmark)Session.step(Driver(Session.car,Course),taw::Device::wheel);
+   else if(WheelActive)Session.step(Wheel,taw::Device::wheel);
+   else if(PadActive)Session.step(Pad,taw::Device::pad);
+   else Session.step(U,taw::Device::keyboard);
+   for(int I=0;I<4;I++)Spins[I]-=Session.car.spin[I]*.002*57.29578;
+   Course.update(Old,Session.car.p,.002);
+ });
  if(Benchmark){
    const double Cost=FPlatformTime::Seconds()-Start;
    if(!Started){
@@ -163,7 +255,7 @@ void ATAWCar::Tick(float Seconds){
      Samples=TEXT("wall,frame_ms,dt,physics_ms,steps,dropped_s,speed_ms,gate\n");
    }
    Samples+=FString::Printf(TEXT("%.8f,%.6f,%.9f,%.6f,%llu,%.8f,%.4f,%d\n"),
-     Start-Started,(Start-Previous)*1000,double(Seconds),Cost*1000,Session.car.substeps-Count,
+     Start-Started,(Start-Previous)*1000,Elapsed,Cost*1000,Session.car.substeps-Count,
      Session.clock.dropped,std::sqrt(Session.car.v.dot(Session.car.v)),int(Course.next));
    Previous=Start;
    if(Start-Started>=35){
@@ -173,17 +265,74 @@ void ATAWCar::Tick(float Seconds){
    }
  }
  auto& Sim=Session.car;
- for(auto Step=Steps;Step<Session.ticks;++Step){
-   const auto Current=Session.log[Step%Session.log.size()].position;
-   Course.update(Old,Current,.002);
-   Old=Current;
- }
+ double Blend=std::clamp(Session.clock.remainder/.004,0.,1.);
  auto P=Session.renderPosition().ue()*100;auto Q=Session.renderRotation().ue();
  for(int i=0;i<4;i++){
-   Wheels[i]->SetRelativeRotation(FRotator(0,-Sim.heading[i]*57.29578,0));
-   Wheels[i]->SetRelativeLocation(FVector(i<2?130:-130,i%2?80:-80,100*(Sim.hubRest-.48+Sim.travel[i])));
+   Wheels[i]->SetRelativeRotation(FRotator(std::fmod(std::lerp(OldRoll[i],Spins[i],Blend),360.),-std::lerp(OldSteer[i],Sim.heading[i],Blend)*57.29578,0));
+   Wheels[i]->SetRelativeLocation(FVector(i<2?130:-130,i%2?80:-80,100*(Sim.hubRest-.48+std::lerp(OldTravel[i],Sim.travel[i],Blend))));
  }
  SetActorLocationAndRotation(FVector(P.x,P.y,P.z),FQuat(Q.v.x,Q.v.y,Q.v.z,Q.w));
+ Present(Session.paused?0:Seconds,Held(9));
+}
+void ATAWCar::Present(float Dt,bool Rear){
+ auto& Sim=Session.car;
+ double Speed=std::sqrt(Sim.v.dot(Sim.v));
+ GuideTime+=Dt;
+ if(GuideTime>.75){Line.build(Sim);GuideTime=0;}
+ if(Wave && Dt>0){
+   int Bytes=Wave->GetAvailableAudioByteCount();
+   if(Bytes<4800){
+     int16 Buffer[4096];
+     int Count=4096-Bytes/2;
+     Synth.render(Sim,Session.impact,View==2,Buffer,Count);
+     Wave->QueueAudio(reinterpret_cast<const uint8*>(Buffer),Count*2);
+     if(!Audio->IsPlaying())Audio->Play();
+   }
+ }
+ if(Benchmark && Started && FPlatformTime::Seconds()-Started>6 && !Samples.IsEmpty() && FParse::Param(FCommandLine::Get(),TEXT("TAWShot"))){
+   static bool Shot=false;
+   if(!Shot){Shot=true;FScreenshotRequest::RequestScreenshot(TEXT("NorthQuay.png"),true,false);}
+ }
+ Tail->SetVisibility(Session.filtered.brake>.04||Sim.drive.hand>0);
+ Reverse->SetVisibility(Sim.drive.reverse);
+ Head->SetVisibility(Lights);Lamp->SetVisibility(Lights);
+ for(int I=0;I<4;I++){
+   FVector Now=Wheels[I]->GetComponentLocation();Now.Z=4;
+   double Span=FVector::Dist(Now,LastTrack[I]);
+   bool Skid=Speed>2&&Sim.load[I]>0&&(std::abs(Sim.ratio[I])>.23||std::abs(Sim.alpha[I])>.17);
+   if(Skid&&Span>.28*100&&Span<500){
+     UProceduralMeshComponent* Mark=nullptr;
+     if(Marks.Num()<192){
+       Alpha::Shape Strip;Strip.Box({0,0,0},{.5,10,.12});
+       Mark=Strip.Make(this,Paint,0x191b1d);
+       Mark->SetAbsolute(true,true,true);Marks.Add(Mark);
+     }else Mark=Marks[MarkIndex++%192];
+     Mark->SetWorldTransform(FTransform((Now-LastTrack[I]).Rotation(),(Now+LastTrack[I])*.5,FVector(Span,1,1)));
+   }
+   if(!Skid||Span>28)LastTrack[I]=Now;
+   if(Smoke.Num()<=I){
+     Alpha::Shape Puff;
+     for(int J=0;J<5;J++)Puff.Box({J*-12.,double(J%2)*13,6.*J},{6.+J,5.+J,7.+J},FRotator(J*15,24,J*12));
+     Smoke.Add(Puff.Make(this,Paint,0xb4babf));
+   }
+   Smoke[I]->SetVisibility(Skid);
+   Smoke[I]->SetRelativeLocation(Wheels[I]->GetRelativeLocation()+FVector(-32,0,-21));
+   Smoke[I]->SetRelativeScale3D(FVector(.85+.25*std::sin(GetWorld()->GetTimeSeconds()*21+I)));
+ }
+ FVector Positions[]={{-610,0,202},{-900,0,320},{-17,-33,59},{85,0,50},{222,0,10}};
+ double Pitch[]={-11,-14,-4,-5,-2};
+ FVector Destination=Rear?FVector(-224,0,48):Positions[View];
+ double Offset=Shake*std::clamp((Sim.specific.y-9.81)*.5+Session.impact,-4.,4.);
+ Destination.Z+=Offset;
+ if(View<2&&!Rear){
+    auto Local=taw::Q{Sim.q.v * -1,Sim.q.w}.rot(Sim.v);
+    Destination.Y+=std::clamp(Local.x*9.,-60.,60.);
+    Destination.X-=Speed*.9;
+ }
+ bool Chase=View<2&&!Rear;
+ Cam->SetRelativeLocation(Chase?FMath::VInterpTo(Cam->GetRelativeLocation(),Destination,Dt,Follow):Destination);
+ Cam->SetRelativeRotation(FRotator(Rear?-4:Pitch[View],Rear?180:0,Chase?-GetActorRotation().Roll*.55:0));
+ Cam->SetFieldOfView(float((View==2?87:76)+(DynamicFov?std::min(14.,Speed*.33):0.)));
 }
 void ATAWHud::DrawHUD(){
  Super::DrawHUD();
@@ -210,18 +359,19 @@ void ATAWHud::DrawHUD(){
    bool Flags[]={Pr.smooth,Pr.counter,Pr.absOn,Pr.tcs,Pr.esc};
    double Values[]={Pr.rise,Pr.release,Pr.speedGain,Pr.throttle,Pr.brake,Pr.dead};
    int First=Car->Field/12*12;
-   for(int I=First;I<std::min(28,First+12);++I){
+   for(int I=First;I<std::min(int(Car->BindStart+Car->Keys.Num()),First+12);++I){
      FString Label;
      if(I<3)Label=Lines[I];
      else if(I==3)Label=FString::Printf(TEXT("Base preset    %s"),Names[T.preset]);
      else if(I<16)Label=FString::Printf(TEXT("%s    %.2f"),Axles[I-4],T.values[I-4]);
      else if(I==16)Label=FString::Printf(TEXT("Edit profile    %s"),Devices[Car->ProfileIndex]);
      else if(I<22)Label=FString::Printf(TEXT("%s    %s"),Options[I-17],Flags[I-17]?TEXT("ON"):TEXT("OFF"));
-     else Label=FString::Printf(TEXT("%s    %.5f"),Options[I-17],Values[I-22]);
+     else if(I<28)Label=FString::Printf(TEXT("%s    %.5f"),Options[I-17],Values[I-22]);
+     else Label=Car->Option(I);
      DrawText(Label,Car->Field==I?Mint:FLinearColor::White,54,76+23*(I-First));
    }
-   DrawText(TEXT("UP / DOWN select    LEFT / RIGHT adjust    ENTER drive"),Mint,54,360);
-   DrawText(FString::Printf(TEXT("%d / 28    Profile: %s     F1 disable all aids"),Car->Field+1,Devices[Car->ProfileIndex]),Mint,54,382);
+   DrawText(Car->Capture?TEXT("PRESS NEW KEY / MOVE AXIS"):TEXT("UP DOWN select   LEFT RIGHT edit   ENTER drive   F2 keys"),Mint,54,360);
+   DrawText(FString::Printf(TEXT("%d / 85    Profile: %s     F1 disable all aids"),Car->Field+1,Devices[Car->ProfileIndex]),Mint,54,382);
    return;
  }
  if(Car->ShowData){
@@ -237,9 +387,89 @@ void ATAWHud::DrawHUD(){
      for(int J=0;J<4;++J)DrawText(FString::Printf(TEXT("%.1f"),Data[J]),FLinearColor::White,116+80*J,270+23*I);
    }
  }
- DrawText(FString::Printf(TEXT("%03.0f km/h    G%d     %04.0f rpm"),3.6*std::sqrt(S.car.v.dot(S.car.v)),S.car.drive.gear+1,S.car.drive.rpm),FLinearColor::White,54,79,nullptr,1.6f);
- DrawText(FString::Printf(TEXT("LAP %d     %.3f s      BEST %.3f     GATE %d"),C.laps+1,C.elapsed,C.best,C.next),Mint,54,117);
- DrawText(S.paused?TEXT("PAUSED"):C.invalid?TEXT("OFF COURSE   /   LAP INVALID"):TEXT("TIME TRIAL"),C.invalid?FLinearColor::Red:Mint,54,144);
+ const auto& CarSim=S.car;
+ const auto& D=CarSim.drive;
+ double Speed=std::sqrt(CarSim.v.dot(CarSim.v));
+ auto Forward=CarSim.q.rot({0,0,1});
+ auto Hit=taw::Quay::sample(CarSim.p);
+ auto Position=CarSim.p; Position.y=0;
+ const float W=Canvas->SizeX,H=Canvas->SizeY;
+ const FLinearColor Night(.007f,.012f,.024f,.88f),White=FLinearColor::White,Amber(1,.54f,.04f),Red(1,.045f,.02f);
+ auto Text=[&](const FString& Msg,float X,float Y,FLinearColor Color,float Scale=1.f){
+   DrawText(Msg,FLinearColor::Black,X+1,Y+2,nullptr,Scale);
+   DrawText(Msg,Color,X,Y,nullptr,Scale);
+ };
+ const auto& Guide=Car->Line;
+ int NearIndex=Guide.nearest(Position);
+ auto ProjectRoad=[&](taw::V P,FVector2D& Pixel,double Z){
+   return PlayerOwner->ProjectWorldLocationToScreen(Alpha::World(P,Z),Pixel,true)&&Pixel.Y>0&&Pixel.Y<H&&Pixel.X>0&&Pixel.X<W;
+ };
+ if(Car->LineMode!=2 && !PlayerOwner->IsInputKeyDown(Car->Keys[9])){
+   for(int J=34;J>=0;--J){
+     const auto& A=Guide.path[(NearIndex+J)%taw::Guide::N];
+     const auto& B=Guide.path[(NearIndex+J+1)%taw::Guide::N];
+     if(Car->LineMode==1&&A.curve<.009&&B.speed>=A.speed-.02)continue;
+     auto Dist=A.pos-Position;
+     if(Dist.dot(Forward)<(Car->View<2?2.6:0)||Dist.dot(Dist)>11500)continue;
+     FVector2D X,Y;
+     if(!ProjectRoad(A.pos,X,8)||!ProjectRoad(A.pos+(B.pos-A.pos)*.8,Y,8))continue;
+     double Delta=Speed-A.speed;
+     auto Ink=Delta>1?Red:Delta>-2?Amber:Mint;
+     float Stroke=float(FMath::Clamp(225./(6+std::sqrt(Dist.dot(Dist))),2.,25.));
+     DrawLine(X.X,X.Y,Y.X,Y.Y,Ink,Stroke);
+   }
+ }
+ for(int I=1;I<9;I++){
+   if(I!=C.next)continue;
+   auto P=taw::Quay::point(I),Tangent=taw::Quay::dir(I-1);
+   double Sign=Tangent.cross(taw::Quay::dir(I)).y>0?1:-1;
+   for(int J:{0,25,50}){
+     if(J>0 && (P-taw::Quay::point(I-1)).dot(Tangent)<J+4)continue;
+     auto Pos=P-Tangent*J-taw::Quay::normal(I-1)*(Sign*10.);
+     auto Gap=Pos-Position;
+     FVector2D Pixel;
+     if(Gap.dot(Forward)<1||Gap.dot(Gap)>9000||!ProjectRoad(Pos,Pixel,220))continue;
+     auto Message=J?FString::Printf(TEXT("%d m"),J):FString::Printf(TEXT("T%d %s"),I,Sign>0?TEXT("<<"):TEXT(">>"));
+     DrawRect(J?Night:Amber,Pixel.X-27,Pixel.Y-10,54,21);
+     DrawText(Message,J?White:FLinearColor::Black,Pixel.X-22,Pixel.Y-8);
+   }
+ }
+ // Full circuit, or a driver-oriented circuit centred on the car.
+ float MX=146,MY=H-150;
+ DrawRect(Night,20,H-279,252,257);
+ auto Map=[&](taw::V P){
+   if(!Car->MapRotate)return FVector2D(MX+(-P.x-90)*.84,MY-(P.z-20)*.84);
+   auto Dp=P-Position;
+   return FVector2D(MX-Dp.dot(taw::V{0,1,0}.cross(Forward))*.36,MY-Dp.dot(Forward)*.36);
+ };
+ for(int I=0;I<9;I++){
+   auto A=Map(taw::Quay::point(I)),B=Map(taw::Quay::point(I+1));
+   DrawLine(A.X,A.Y,B.X,B.Y,I==((C.next+8)%9)?Mint:FLinearColor(.43f,.52f,.63f),4);
+   Text(I?FString::FromInt(I):TEXT("S/F"),A.X+4,A.Y-11,White);
+ }
+ auto Here=Map(Position),Tip=Map(Position+Forward*(Car->MapRotate?40.:17.));
+ DrawRect(Amber,Here.X-4,Here.Y-4,8,8);DrawLine(Here.X,Here.Y,Tip.X,Tip.Y,Amber,4);
+ DrawRect(Night,W-358,H-179,332,156);
+ Text(D.reverse?TEXT("R"):FString::FromInt(D.gear+1),W-330,H-166,Mint,3.6f);
+ Text(FString::Printf(TEXT("%03.0f"),Speed*3.6),W-240,H-164,White,3.4f);
+ Text(TEXT("km/h"),W-102,H-135,White);
+ DrawRect(FLinearColor(.16f,.2f,.26f),W-332,H-92,280,9);
+ DrawRect(D.rpm>=6500?Red:Mint,W-332,H-92,float(std::min(280.,D.rpm*.04)),9);
+ DrawRect(Red,W-72,H-97,2,19);
+ Text(FString::Printf(TEXT("%s   %04.0f RPM   /  7000"),D.manual?TEXT("MT"):TEXT("AT"),D.rpm),W-332,H-74,White);
+ const auto& Ctrl=S.controls;
+ Text(TEXT("ABS"),W-331,H-49,*std::min_element(Ctrl.pressure.begin(),Ctrl.pressure.end())<.999?Amber:White);
+ Text(TEXT("TCS"),W-274,H-49,Ctrl.traction<.999?Amber:White);
+ Text(TEXT("ESC"),W-216,H-49,*std::max_element(D.brakeDelta.begin(),D.brakeDelta.end())>.001?Amber:White);
+ if(D.hand)Text(TEXT("HAND"),W-130,H-49,Red);
+ Text(FString::Printf(TEXT("LAP %02d   /   S%d     %.3f s"),C.laps+1,C.sector(),C.elapsed),54,79,White,1.45);
+ Text(FString::Printf(TEXT("BEST  %.3f      LAST  %.3f      SPLIT  %.3f"),C.best,C.last,C.lastSector),54,118,Mint);
+ Text(FString::Printf(TEXT("GATE %d   /   %s"),C.next,C.invalid?TEXT("INVALID LAP"):TEXT("TIME TRIAL")),54,144,C.invalid?Amber:White);
+ bool Wrong=CarSim.v.dot(Hit.along)<-2;
+ const TCHAR* Warning=S.paused?TEXT("PAUSED"):Wrong?TEXT("WRONG WAY"):std::abs(Hit.offset)>9?TEXT("OFF TRACK"):TEXT("");
+ if(*Warning)Text(Warning,W*.5f-80,90,Red,2);
+ if(Car->LineMode!=2)DrawRect(Night,W-252,36,228,41);
+ if(Car->LineMode!=2)Text(FString::Printf(TEXT("TARGET  %.0f km/h"),Guide.path[NearIndex].speed*3.6),W-236,45,Mint,1.25);
  const TCHAR* Active[]={TEXT("Keyboard"),TEXT("Gamepad"),TEXT("Wheel")};
  DrawText(FString::Printf(TEXT("%s    P pause    R garage    T telemetry"),Active[int(S.controls.last)]),FLinearColor::White,54,172);
 }

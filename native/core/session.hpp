@@ -49,6 +49,20 @@ struct Session {
                                    car.load,  car.spin, car.temperature, car.wear};
         ++ticks;
     }
+    // Consume elapsed time in bounded chunks so the legacy safety cap never truncates a long render.
+    template<class Callback> void advance(double dt, Callback run){
+        if(paused || !std::isfinite(dt) || dt<=0){ffb=0;return;}
+        bool first=true;
+        while(dt>0){
+            double chunk=std::min(dt,.08);
+            clock.frame(chunk,[&]{
+                if(first){previousPosition=car.p;previousRotation=car.q;}
+                first=!first;
+                run();
+            });
+            dt-=chunk;
+        }
+    }
     void frame(double dt, Pedals raw, Device device) {
         if (paused || !std::isfinite(dt) || dt <= 0) {
             ffb = 0;

@@ -3,7 +3,8 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/HUD.h"
-#include "race.hpp"
+#include "quay.hpp"
+#include "sound.hpp"
 #include "TAWMode.generated.h"
 UCLASS()
 class TAWVEHICLEDYNAMICS_API ATAWMode : public AGameModeBase {
@@ -22,16 +23,45 @@ public:
  TObjectPtr<class UProceduralMeshComponent> BodyMesh;
  UPROPERTY(Transient)
  TArray<TObjectPtr<class UProceduralMeshComponent>> Wheels;
+ UPROPERTY(Transient)
+ TObjectPtr<class UMaterialInterface> Paint;
+ UPROPERTY(Transient)
+ TObjectPtr<class USoundWaveProcedural> Wave;
+ UPROPERTY(Transient)
+ TObjectPtr<class UAudioComponent> Audio;
+ UPROPERTY(Transient)
+ TObjectPtr<class UCameraComponent> Cam;
+ UPROPERTY(Transient)
+ TObjectPtr<class USpotLightComponent> Lamp;
+ UProceduralMeshComponent *Tail=nullptr,*Head=nullptr,*Reverse=nullptr;
+ TArray<UProceduralMeshComponent*> Marks,Smoke;
+ double Spins[4]{};
+ FVector LastTrack[4]{};
+ int MarkIndex=0;
+ taw::Guide Line;
+ taw::Sound Synth;
+ TArray<FKey> Keys;
+ TArray<FString> Actions;
+ static constexpr int BindStart=50;
+ int View=0,LineMode=0,Quality=2,Resolution=1,Limit=120,Mode=2,PaintIndex=0;
+ bool MapRotate=false,DynamicFov=true,Manual=false,AutoClutch=true,Blip=true,Lights=false,VSync=false,Capture=false,ApplyVideo=false;
+ double Shake=.1,Follow=9,GuideTime=0;
+ void Present(float Dt,bool Rear);
+ void Recover();
+ void StartRun();
+ void SaveOptions(bool Loading);
+ FString Option(int Index)const;
  taw::Session Session;
  taw::Circuit Course;
  taw::Setup Tuning;
  int32 Field=3, ProfileIndex=0;
- bool ShowData=true;
+ bool ShowData=false;
  double PadTime=-1;
  void Adjust(int Direction);
  bool Garage=true;
  bool Benchmark=false;
- double Started=0,Previous=0;
+ double Started=0,Previous=0,PhysicsTime=0,LastShift=0;
+ double OldRoll[4]{},OldSteer[4]{},OldTravel[4]{};
  FString Samples;
 
  UFUNCTION(BlueprintPure, Category="TAW")

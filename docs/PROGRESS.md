@@ -122,3 +122,6 @@ See HANDLING.md for settings, quantitative trade-offs and limitations. Win64 Dev
 
 ## Alpha driveline, course guidance and procedural audio
 Player mode adds rear 1900 Nm handbrake per wheel, manual shifts, reverse and clutch. Quay supplies shared miter geometry, tyre surfaces and planar wall response. Guide samples 216 points with bounded smoothing and cyclic speed sweeps. Added procedural PCM mixer and native alpha test. Refined Debug and Release each 12/12. FF/FR/AWD handbrake, downshift, reverse, path, sector and sound tests passed. No change to reference tolerances.
+
+## Connect North Quay presentation and recover fixed steps across render stalls
+Added the procedural coupe, scenery, adaptive HUD, chase and driver cameras, synthesised audio queue, garage controls and bind capture. D3D12 initial run exposed UE delta clamping during severe contention and an additional 100 ms Clock cap. Session.advance chunks measured wall intervals and samples feedback and gate crossings per tick. Original clock and comparison thresholds retained. Release and Debug 13/13 including 180 s, two valid laps, 1,440,000 substeps and matching 60/144 Hz versus 2 s stalls. UE TAW.Simulation.Core Success via commandlet. Engine startup separately logged Condition failed before automation. Local source inventory passed.
