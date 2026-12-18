@@ -131,3 +131,6 @@ See docs/ALPHA.md and docs/ALPHA_TESTS.md for feature limits, commands, timings,
 
 ## P0 reject wildcard recovery keys and trace the pose pipeline
 2026-12-18. Confirmed Action34=AnyKey in saved Alpha settings. UE input replay at 320 Hz cap against c038649 reproduced Recover on Enter, W, A, D and S. Repair invalid and duplicate slots in memory, reject virtual keys during capture and dispatch, guard garage transition. Recovery resets transient controls and both pose endpoints. Add opt-in P0 timeline and continuity analyser. Editor Core and ResetBindings success. Refined CTest 13/13 both configurations. Replay isolation passed. UAT Win64 Development archive built and matched 41 files. Rendered endurance results follow.
+
+## Document P0 recovery regression and rendered endurance results
+2026-12-18. docs/P0_POSITION.md records A/B replay, isolation modes, full timeline schema, timing and limitations. Packaged D3D12 FF, FR, AWD 186s each, two valid laps per layout and zero resets, backward jumps or clock drops. 320 FPS capped D3D12 replay dispatched only the requested keyboard and pad resets. Physical hardware not exercised. Next check manual use with the affected player. Local CI only, existing review and deploy branch exclusions retained.
