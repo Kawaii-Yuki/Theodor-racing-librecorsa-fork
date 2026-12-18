@@ -42,9 +42,13 @@ public:
  taw::Sound Synth;
  TArray<FKey> Keys;
  TArray<FString> Actions;
- static constexpr int BindStart=50;
+ static constexpr int BindStart=59;
+ int GearMode=0,LastAuto=0;
+ bool Match=true,Protect=true;
+ void SetGearMode(int N);
+ void RestartAudio();
  int View=0,LineMode=0,Quality=2,Resolution=1,Limit=120,Mode=2,PaintIndex=0;
- bool MapRotate=false,DynamicFov=true,Manual=false,AutoClutch=true,Blip=true,Lights=false,VSync=false,Capture=false,ApplyVideo=false;
+ bool MapRotate=false,DynamicFov=true,AutoClutch=true,Blip=true,Lights=false,VSync=false,Capture=false,ApplyVideo=false;
  double Shake=.1,Follow=9,GuideTime=0;
  void Present(float Dt,bool Rear);
  void Recover(const TCHAR* Source);
@@ -65,6 +69,10 @@ public:
  FString TracePath,TraceData,Reason;
  void FlushTrace();
  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+ bool AudioTrial=false;
+ double NextTrial=0;
+ int TrialStage=0,TrialRun=0,Envelopes=0;
+ float Envelope=0;
  bool KeyReplay=false;
  double ReplayStart=0;
  int ReplayIndex=0;

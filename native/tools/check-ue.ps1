@@ -14,11 +14,11 @@ $run=Join-Path (Split-Path $project) ('Saved/Verification/'+[guid]::NewGuid().To
 New-Item -Type Directory -Path $run | Out-Null
 & $build TAWSandboxEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload
 if($LASTEXITCODE){throw 'Editor compilation failed'}
-& $editor $project -unattended -nop4 -nosplash -nullrhi -nosound -NoAnalytics -NoCrashDialog '-ExecCmds=Automation RunTests TAW.Simulation.Core' '-TestExit=Automation Test Queue Empty' "-ReportExportPath=$run"
+& $editor $project -unattended -nop4 -nosplash -nullrhi -nosound -NoAnalytics -NoCrashDialog -language=en '-ExecCmds=Automation RunTests TAW.Simulation' '-TestExit=Automation Test Queue Empty' "-ReportExportPath=$run"
 if($LASTEXITCODE){throw 'UE automation process failed'}
 $report=Get-Content (Join-Path $run 'index.json') -Raw|ConvertFrom-Json
-$passed=@($report.tests | Where-Object {$_.fullTestPath -eq 'TAW.Simulation.Core' -and $_.state -eq 'Success'})
-if($passed.Count -ne 1 -or $report.failed -ne 0){throw 'Automation test missing or failed'}
+$passed=@($report.tests | Where-Object {$_.state -eq 'Success'})
+if('TAW.Simulation.Core' -notin $passed.fullTestPath -or 'TAW.Simulation.ResetBindings' -notin $passed.fullTestPath -or $report.failed -ne 0){throw 'Automation test missing or failed'}
 if($Package){
  $stage=Join-Path $run 'archive'
  & $uat BuildCookRun "-project=$project" -nop4 -unattended -NoAnalytics -platform=Win64 -clientconfig=Development -build -cook -map=/Engine/Maps/Entry -stage -pak -archive "-archivedirectory=$stage" -utf8output

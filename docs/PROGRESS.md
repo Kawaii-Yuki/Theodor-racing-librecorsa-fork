@@ -137,3 +137,6 @@ See docs/ALPHA.md and docs/ALPHA_TESTS.md for feature limits, commands, timings,
 
 ## Refine launch controls, shift planning, tyre limits and synthesis
 2026-12-18. Kept 16 physics steps per control tick. New player policy uses slip speed at launch, independent steering rates and driven-axle traction limits. Added wheel-force comparisons, assisted/manual shift options, tyre footprint track limits, bisected gates and separate combustion and tread sources. Release and Debug CTest both passed 14/14 including refinement. response captures the two-direction launch comparison.
+
+## Reconnect procedural audio on garage exit and expose driver options
+2026-12-18. Each start owns a fresh procedural wave. Previously 14 of 21 launches stalled with queued bytes. UE deterministic mixer now reports 21 audible signal envelopes at start and 21 on resume. Added input-driven trial, HUD, gear and assist controls and gate posts. UE Core and ResetBindings passed under both languages. Language selection for the automated command avoids a Korean-only engine startup diagnostic. See REFINED.md for the control run.
