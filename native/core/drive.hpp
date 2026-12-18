@@ -34,7 +34,8 @@ struct Drive {
      else if(road<2200&&gear>0){gear--;shift=.1;}
    }
    double gas=std::clamp(throttle,0.,1.);
-   double crank=gas*lut(torque,rpm*.001)-(1-gas)*25*std::clamp((road-900)/800,0.,1.);
+   double kw=rpm<2000?.0225*rpm:rpm<6000?45+(rpm-2000)*.02375:140-(rpm-6000)*.01;
+   double crank=gas*kw*9549.29658551372/rpm-(1-gas)*25*std::clamp((road-900)/800,0.,1.);
    if(shift||rpm>7000)crank=0;
    return distribute(crank*ratio*(crank>=0?.94:1.),w);
  }

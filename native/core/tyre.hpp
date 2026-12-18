@@ -1,0 +1,60 @@
+#pragma once
+#include "steering.hpp"
+#include <numbers>
+namespace taw {
+// Dry synthetic subset of MIT VehiclePhysics.ts. No outside tyre tables.
+struct Tyre {
+ double k{},a{},length{},vx{},lastRadius=.32;
+ Twist twist;
+ struct Output {double x,y,mz,mx;};
+ Output solve(double h,double speed,double lateral,double spin,double roll,double n,double depth,
+              double lean,double rate,bool magic,double grip){
+   vx=speed;
+   if(n<=0){k*=.9;a*=.9;twist.state=0;length=0;return {};}
+   double x=std::max(.05,n/3000),loadFactor=5*x/(4+x*x),cap=n*std::pow(x,-.1)*grip;
+   double absV=std::abs(speed),vs=spin*roll-speed;
+   k=std::clamp((.25*k+h*vs)/(.25+h*absV),-5.,5.);
+   double ry=.3*loadFactor;
+   a=std::clamp((ry*a+h*lateral)/(ry+h*absV),-5.,5.);
+   constexpr double pi=std::numbers::pi;
+   double peak0=std::tan(7*pi/180),peak=peak0*std::pow(x,.9)/loadFactor;
+   double sx=k/.1,sy=a/peak,s=std::hypot(sx,sy);
+   // fitMagicFormula(1) converges to its lower boundary.
+   constexpr double C=1.0001;
+   double B=std::tan(pi/(2*C)),cf=C*B;
+   double scale=s>1e-6?std::sin(C*std::atan(B*s))/s:cf;
+   double fx=cap*sx*scale,fy=-cap*sy*scale;
+   if(!magic){
+     V out=friction(k,-a,n)*grip;
+     fx=out.x;fy=out.z;cf=3;peak0=.12;
+     s=std::hypot(k,a)/(.12*std::max(.001,1+k));
+   }
+   double fade=.3*cap*std::max(0.,1-absV/4);
+   double limit=std::max(cap,std::hypot(fx,fy));
+   fx+=fade*vs;fy-=fade*lateral;
+   double div=std::max(1.,std::hypot(fx,fy)/limit);
+   fx/=div;fy/=div;
+   depth=std::clamp(depth,0.,.32);
+   length=std::sqrt(depth*(.64-depth));
+   double mt=twist.step(h,rate,absV,length,cap,cap*cf/peak0,cap*cf/.1);
+   double mx=n*std::clamp(-.077*std::sin(lean)+fy/std::max(500.,n)*.018,-.099,.099);
+   return {fx,fy,pneumatic(fy,length,s)+mt,mx};
+ }
+};
+inline V texture(V p,double length){
+ V result{};
+ constexpr double pi=std::numbers::pi;
+ auto sinc=[](double t){return t==0?1:std::sin(t)/t;};
+ const double ratio=std::pow(25.,.2),half=std::sqrt(ratio);
+ for(int i=0;i<6;i++){
+   double n=std::pow(ratio,i)/5,angle=(i+.5)*pi*(3-std::sqrt(5.));
+   double k=2*pi*n,x=k*std::cos(angle),z=k*std::sin(angle);
+   double u=k*length*1024/12,j=std::floor(u);
+   double amp=std::sqrt(8e-8*(half-1/half)/n)*std::lerp(sinc(j*12/1024),sinc((j+1)*12/1024),u-j);
+   double arg=p.x*x+p.z*z+2*pi*std::fmod(i*std::sqrt(2.),1.);
+   double c=amp*std::cos(arg);
+   result=result+V{x*c,amp*std::sin(arg),z*c};
+ }
+ return result;
+}
+}

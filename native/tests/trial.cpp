@@ -7,7 +7,7 @@ int main(int argc,char** argv){
  if(argc!=2&&argc!=3)return 2;
  std::ifstream csv(argv[1]);
  Vehicle rest,air,run(10),fine(10),coarse(10),kerb(10),circle(12);
- Clock clock;int ticks=0;
+ run.settle(10);coarse.settle(10);fine.settle(10); Clock clock;int ticks=0;
  for(int i=0;i<60;i++)clock.frame(1./60,[&]{ticks++;});
  if(ticks!=500||clock.frame(1,[]{})!=25)return 3;
  double maxP=0,maxV=0,maxW=0,maxQ=0,maxF=0,peak=0;
