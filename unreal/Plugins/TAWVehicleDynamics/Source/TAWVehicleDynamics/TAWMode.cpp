@@ -129,6 +129,7 @@ void ATAWCar::SetGearMode(int N){
  AutoClutch=N!=4;
  auto& D=Session.car.drive;
  D.setMode(taw::Drive::Mode(N));
+ D.paddleSeconds=PaddleSeconds;
  D.blip=Blip;D.match=Match;D.protect=Protect;
 }
 void ATAWCar::RestartAudio(){
@@ -154,6 +155,9 @@ FString ATAWCar::Option(int Index)const{
  if(Index>=50){
    const auto& P=Session.controls.profiles[ProfileIndex];
    if(Index==50)return FString(TEXT("Keyboard preset    "))+KeyModes[Session.controls.profiles[0].preset];
+   if(Index==59)return FString::Printf(TEXT("AT paddle return    %.1f s"),PaddleSeconds);
+   if(Index==52)return P.absOn?FString::Printf(TEXT("ABS level    %d"),P.absLevel):FString(TEXT("ABS    OFF"));
+   if(Index==53)return P.tcs?FString::Printf(TEXT("TCS level    %d"),P.tcsLevel):FString(TEXT("TCS    OFF"));
    if(Index==57)return FString(TEXT("Rev matching    "))+(Match?TEXT("ON"):TEXT("OFF"));
    if(Index==58)return FString(TEXT("Manual overrev guard    "))+(Protect?TEXT("ON"):TEXT("OFF"));
    const TCHAR* Label[]={TEXT("Counter strength"),TEXT("ABS strength"),TEXT("TCS strength"),TEXT("ESC strength"),TEXT("Key reversal /s"),TEXT("Key launch steering")};
@@ -220,6 +224,9 @@ void ATAWCar::Adjust(int Direction){
  if(Field>=50){
    auto& P=Session.controls.profiles[ProfileIndex];auto& Keyboard=Session.controls.profiles[0];
    if(Field==50)Keyboard.select((Keyboard.preset+4+Direction)%4);
+   else if(Field==59)PaddleSeconds=std::clamp(PaddleSeconds+Direction*.5,1.,10.);
+   else if(Field==52)P.setAbs(((P.absOn?P.absLevel:0)+Direction+6)%6);
+   else if(Field==53)P.setTcs(((P.tcs?P.tcsLevel:0)+Direction+6)%6);
    else if(Field==57)Match=!Match;
    else if(Field==58)Protect=!Protect;
    else{
@@ -271,6 +278,8 @@ void ATAWCar::Tick(float Seconds){
    Alpha::Coupe(this);
    Benchmark=FParse::Param(FCommandLine::Get(),TEXT("TAWBenchmark"));
    KeyReplay=FParse::Param(FCommandLine::Get(),TEXT("TAWKeyReplay"));
+   DriveReplay=FParse::Param(FCommandLine::Get(),TEXT("TAWDriveReplay"));
+   InputTrace=DriveReplay||FParse::Param(FCommandLine::Get(),TEXT("TAWInputTrace"));
    ReplayStart=FPlatformTime::Seconds();
    AudioTrial=FParse::Param(FCommandLine::Get(),TEXT("TAWAudioTrial"));
    if(!AudioTrial)SaveOptions(true);
@@ -279,7 +288,7 @@ void ATAWCar::Tick(float Seconds){
      TracePath=FPaths::ProjectSavedDir()/FString::Printf(TEXT("P0-%s.csv"),*FGuid::NewGuid().ToString());
      UE_LOG(LogTemp,Display,TEXT("P0 timeline %s"),*TracePath);
    }
-   if(Benchmark||KeyReplay){
+   if(Benchmark||KeyReplay||DriveReplay){
      SkipWall=FParse::Param(FCommandLine::Get(),TEXT("TAWNoWall"));
      SkipRecovery=FParse::Param(FCommandLine::Get(),TEXT("TAWNoRecover"));
      FixedCamera=FParse::Param(FCommandLine::Get(),TEXT("TAWFixedCamera"));
@@ -298,6 +307,22 @@ void ATAWCar::Tick(float Seconds){
  }
 #if !UE_BUILD_SHIPPING
  // Input-stack regression, local to this player. No OS input or config writes.
+ if(DriveReplay){
+   // Exercise the same key state and binding lookup as normal local play.
+   const double T=FPlatformTime::Seconds()-ReplayStart;
+   PaddleSeconds=1.;
+   // Each event is dispatched on its own frame.
+   const FKey Events[]={EKeys::Enter,EKeys::Enter,EKeys::W,EKeys::E,EKeys::E,EKeys::Q,EKeys::Q,
+     EKeys::E,EKeys::E,EKeys::W,EKeys::S,EKeys::E,EKeys::E,EKeys::S,EKeys::W,EKeys::W};
+   constexpr double At[]={.15,.22,.35,1.,1.1,1.55,1.65,3.1,3.2,3.5,3.7,6.8,6.9,7.2,7.4,11.8};
+   constexpr bool Down[]={true,false,true,true,false,true,false,true,false,false,true,true,false,false,true,false};
+   if(ReplayIndex<UE_ARRAY_COUNT(Events) && T>=At[ReplayIndex]){
+     int J=ReplayIndex++;
+     PC->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),Events[J],
+        Down[J]?IE_Pressed:IE_Released,Down[J]?1.f:0.f,false,FPlatformTime::Cycles64()));
+   }
+   if(T>12)FPlatformMisc::RequestExit(false);
+ }
  if(KeyReplay){
    const double T=FPlatformTime::Seconds()-ReplayStart;
    const FKey Sequence[]={EKeys::Enter,EKeys::Enter,EKeys::W,EKeys::A,EKeys::A,EKeys::D,EKeys::D,EKeys::W,EKeys::S,EKeys::S,EKeys::BackSpace,EKeys::BackSpace,EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_FaceButton_Top};
@@ -394,7 +419,7 @@ void ATAWCar::Tick(float Seconds){
  }
  auto& Gearbox=Session.car.drive;
  Gearbox.hand=Held(4)||Held(29)?1:0;
- Gearbox.clutch=Held(7)||Held(32)?1:0;
+ Gearbox.clutch=Gearbox.manual&&(Held(7)||Held(32))?1:0;
  if(!Session.paused&&(Press(5)||Press(30)))Gearbox.change(1,Session.car.v.dot(Session.car.q.rot({0,0,1})));
  if(!Session.paused&&(Press(6)||Press(31)))Gearbox.change(-1,Session.car.v.dot(Session.car.q.rot({0,0,1})));
  taw::Pedals U{double(Held(0)),double(Held(1)),double(Held(3))-double(Held(2))};
@@ -448,6 +473,16 @@ void ATAWCar::Tick(float Seconds){
    }
  }
  auto& Sim=Session.car;
+#if !UE_BUILD_SHIPPING
+ if(InputTrace){
+   auto& Ctl=Session.controls;
+   UE_LOG(LogTemp,Display,TEXT("DriveInput %llu,%d,%d,%d,%d,%d,%d,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%.4f"),
+      Session.ticks,int(Held(0)),int(Held(1)),int(Press(6)),int(Press(5)),int(Gearbox.mode),
+      Gearbox.reverse?-1:Gearbox.gear+1,int(Gearbox.layout),Gearbox.paddleLeft,
+      Sim.v.dot(Sim.q.rot({0,0,1})),Session.filtered.throttle,Session.filtered.brake,
+      Ctl.tcsAmount,Ctl.brakeActivity,int(Generation),Ctl.absAmount);
+ }
+#endif
  double Blend=DirectPose?1.:std::clamp(Session.clock.remainder/.004,0.,1.);
  auto P=(DirectPose?Sim.p:Session.renderPosition()).ue()*100;auto Q=(DirectPose?Sim.q:Session.renderRotation()).ue();
  for(int i=0;i<4;i++){
@@ -592,16 +627,21 @@ void ATAWHud::DrawHUD(){
      DrawText(Label,Car->Field==I?Mint:FLinearColor::White,54,76+23*(I-First));
    }
    DrawText(Car->Capture?TEXT("PRESS NEW KEY / MOVE AXIS"):TEXT("UP DOWN select   LEFT RIGHT edit   ENTER drive   F2 keys"),Mint,54,360);
-   DrawText(FString::Printf(TEXT("%d / 94    Profile: %s     F1 disable all aids"),Car->Field+1,Devices[Car->ProfileIndex]),Mint,54,382);
+   DrawText(FString::Printf(TEXT("%d / 95    Profile: %s     F1 disable all aids"),Car->Field+1,Devices[Car->ProfileIndex]),Mint,54,382);
    DrawRect(FLinearColor(.009f,.015f,.028f,.95f),32,410,480,59);
    DrawText(FString::Printf(TEXT("H   %s      /      Keyboard  %s"),GearModes[Car->GearMode],KeyModes[S.controls.profiles[0].preset]),Mint,54,416);
-   DrawText(TEXT("29  Transmission     51  Steering preset     58  Rev match"),FLinearColor::White,54,440);
+   DrawText(TEXT("29  Transmission     51  Steering preset     60  Paddle return"),FLinearColor::White,54,440);
    return;
  }
  if(Car->ShowData){
    const auto& Vh=S.car;
    auto G=taw::Q{Vh.q.v * -1,Vh.q.w}.rot(Vh.specific)*(1./9.81);
-   DrawRect(FLinearColor(.009f,.015f,.028f,.9f),32,210,480,223);
+   DrawRect(FLinearColor(.009f,.015f,.028f,.9f),32,210,510,268);
+   const auto& Assist=S.controls;
+   DrawText(FString::Printf(TEXT("ABS relief %.0f%%   pressure FL/FR/RL/RR   %.0f  %.0f  %.0f  %.0f"),
+     100*Assist.absAmount,100*Assist.pressure[0],100*Assist.pressure[1],100*Assist.pressure[2],100*Assist.pressure[3]),Mint,54,427);
+   DrawText(FString::Printf(TEXT("TC torque cut %.0f%%   wheel brake %.0f%%   ESC %.0f%%"),
+     100*Assist.tcsAmount,100*Assist.brakeActivity,100*Assist.escAmount),Mint,54,448);
    auto In=S.controls.raw;auto Out=S.filtered;
    DrawText(FString::Printf(TEXT("Raw   steer %+.2f   gas %.2f   brake %.2f"),In.steer,In.throttle,In.brake),Mint,54,365);
    DrawText(FString::Printf(TEXT("Out    steer %+.2f   gas %.2f   brake %.2f"),Out.steer,Out.throttle,Out.brake),FLinearColor::White,54,385);
@@ -699,8 +739,8 @@ void ATAWHud::DrawHUD(){
  auto Indicator=[&](const TCHAR* Label,float X,bool Enabled,double Amount){
    Text(Label,X,H-49,!Enabled?FLinearColor(.31f,.35f,.39f):std::abs(Amount)>.0001?Amber:Mint);
  };
- Indicator(TEXT("ABS"),W-331,Profile.absOn,Ctrl.absAmount);
- Indicator(TEXT("TCS"),W-279,Profile.tcs,Ctrl.tcsAmount);
+ Indicator(*FString::Printf(TEXT("ABS%d"),Profile.absOn?Profile.absLevel:0),W-331,Profile.absOn,Ctrl.absAmount);
+ Indicator(*FString::Printf(TEXT("TC%d"),Profile.tcs?Profile.tcsLevel:0),W-279,Profile.tcs,std::max(Ctrl.tcsAmount,Ctrl.brakeActivity));
  Indicator(TEXT("ESC"),W-226,Profile.esc,Ctrl.escAmount);
  Indicator(TEXT("CS"),W-176,Profile.counter,Ctrl.counterAmount);
  double RoadSpeed=CarSim.v.dot(Forward);
@@ -709,10 +749,11 @@ void ATAWHud::DrawHUD(){
    double Threshold=3400+J*300;
    DrawRect(D.rpm<Threshold?FLinearColor(.06f,.08f,.09f):J<7?Mint:J<10?Amber:Red,W-332+J*23,H-227,19,6);
  }
- FString Help=Car->Keys[28].ToString()+TEXT("  MT");
+ FString Help=Car->Keys[6].ToString()+TEXT(" -  ")+Car->Keys[5].ToString()+TEXT(" +  ")+
+    (D.paddleLeft>0?FString::Printf(TEXT("PADDLE %.1fs"),D.paddleLeft):Car->Keys[28].ToString()+TEXT(" MT"));
  if(D.manual)Help=Car->Keys[6].ToString()+TEXT(" -  ")+Car->Keys[5].ToString()+TEXT(" +  ")+
     (D.autoClutch?TEXT("auto clutch"):*Car->Keys[7].ToString())+TEXT("    ")+Car->Keys[28].ToString()+TEXT(" AT");
- FString Ready=D.shift>0?TEXT("SHIFT"):!D.manual?TEXT("AUTO"):!D.autoClutch&&D.clutch<.8?TEXT("CLUTCH"):
+ FString Ready=D.shift>0?TEXT("SHIFT") :!D.autoClutch&&D.clutch<.8?TEXT("CLUTCH"):
     FString::Printf(TEXT("%s %s"),D.canChange(-1,RoadSpeed)?TEXT("DN"):TEXT("--"),D.canChange(1,RoadSpeed)?TEXT("UP"):TEXT("--"));
  Text(Help,W-332,H-213,White);
  Text(Ready,W-106,H-213,D.shift>0?Amber:Mint);

@@ -42,7 +42,9 @@ public:
  taw::Sound Synth;
  TArray<FKey> Keys;
  TArray<FString> Actions;
- static constexpr int BindStart=59;
+ static constexpr int BindStart=60;
+ double PaddleSeconds=4;
+ bool DriveReplay=false,InputTrace=false;
  int GearMode=0,LastAuto=0;
  bool Match=true,Protect=true;
  void SetGearMode(int N);

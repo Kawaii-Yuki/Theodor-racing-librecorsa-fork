@@ -146,3 +146,6 @@ See REFINED.md for before and after measurements and unresolved issues. FR D3D12
 
 ## Integrate AT paddle holds, keyboard direction changes and per-wheel slip control
 2026-12-19. AT now accounts for brake demand, lift, acceleration and steering. Closed-loop TC and ABS use tyre state and independent brake requests. Fixed separate raw analogue pedal mapping and automatic clutch handbrake regressions without changing tests. Native Release and Debug CTest 16/16 each, including 72 traction cases, 24 brake cases and six acceleration/deceleration cycles.
+
+## Expose driver controls and verify the Win64 input path
+2026-12-19. See DRIVE.md. UE automation passed 2/2 and final D3D12 replays passed for FF, FR and AWD. New local TAW-Alpha-Drive-Win64 package. Split-grip stability costs distance. Hardware and subjective checks remain open.
