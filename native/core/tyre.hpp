@@ -13,7 +13,7 @@ struct Tyre {
    }
    return .5*(lo+hi);
  }
- double k{},a{},length{},vx{},lastRadius=.32;
+ double slipNorm{},k{},a{},length{},vx{},lastRadius=.32;
  Twist twist;
  struct Output {double x,y,mz,mx;};
  Output solve(double h,double speed,double lateral,double spin,double roll,double n,double depth,
@@ -38,6 +38,7 @@ struct Tyre {
      fx=out.x;fy=out.z;cf=3;peak0=.12;
      s=std::hypot(k,a)/(.12*std::max(.001,1+k));
    }
+   slipNorm=s;
    double fade=.3*cap*std::max(0.,1-absV/4);
    double limit=std::max(cap,std::hypot(fx,fy));
    fx+=fade*vs;fy-=fade*lateral;

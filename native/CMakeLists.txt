@@ -27,3 +27,7 @@ add_test(NAME conditioning_control COMMAND trial "${CMAKE_CURRENT_BINARY_DIR}/fi
 add_executable(lap tests/lap.cpp)
 target_compile_features(lap PRIVATE cxx_std_20)
 add_test(NAME physical_lap COMMAND lap)
+add_executable(onset tests/onset.cpp)
+target_compile_features(onset PRIVATE cxx_std_20)
+add_executable(sensitivity tests/sensitivity.cpp)
+target_compile_features(sensitivity PRIVATE cxx_std_20)

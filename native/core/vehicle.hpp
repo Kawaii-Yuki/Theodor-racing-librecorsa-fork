@@ -11,11 +11,15 @@ struct Vehicle {
  V specific{};
  V p{0,.48,0},v{},omega{}; Q q{};
  Drive drive{};
+ struct Contact {double steer,radius,fx,fy,fz,mz,kingpin,depth,slip,spin,height,psi;};
+ std::array<Contact,4> contact{};
+ Wheels slipPower{};
  Wheels rollingR{.35,.35,.35,.35},spin{},hub{hubRest,hubRest,hubRest,hubRest},vertical{},load{};
  std::array<Tyre,4> tyres{};
  bool magic=true,rough=false,thermal=false;
  Wheels temperature{25,25,25,25},wear{};
  double command{},steerRate{};
+ double settleSum{};int settleSamples{};
  double rack{},ffb{},dragArea=1,liftArea=2;
  explicit Vehicle(double speed=0){v.z=speed;spin.fill(speed/(radius-(radius-hubRest)/3));}
  template<class Ground> void sub(double dt,Pedals u,const Ground& road){
@@ -50,6 +54,7 @@ struct Vehicle {
      double n=load[i]=depth>0?std::max(0.,205000*depth-1300*(vertical[i]-micro.x*patchVel.x-micro.z*patchVel.z)):0;
      double rolling=std::max(.2,radius-std::max(0.,depth)/3); V tire{};
      rollingR[i]=rolling;
+     contact[i]={};slipPower[i]=0;
      double fx=0;
      double own=angle-(front?command:0);
      if(n>0){
@@ -57,12 +62,12 @@ struct Vehicle {
        V speed=v+q.rot(omega).cross(foot);
        double psi=(front?steerRate:0)+(own-rubber.twist.prev)/dt+q.rot(omega).dot(hit->n);
        double lean=-sign*kin.lean+std::asin(std::clamp(up.dot(side),-1.,1.));
-       double grip=thermal?std::clamp(1-.002*std::abs(temperature[i]-70)-.2*wear[i],.6,1.):1;
+       double grip=thermal?std::clamp(1-.002*std::abs(temperature[i]-70)-.2*wear[i],.6,1.):1-.06*wear[i]-.5*std::pow(std::max(0.,wear[i]-.5),2);
        auto g=rubber.solve(dt,f.dot(speed),side.dot(speed),spin[i],rolling,n,depth,lean,psi,magic,grip);
+       slipPower[i]=std::abs(g.x*(spin[i]*rolling-f.dot(speed)))+std::abs(g.y*side.dot(speed));
        if(thermal){
-         double slipPower=std::abs(g.x*(spin[i]*rolling-f.dot(speed)))+std::abs(g.y*side.dot(speed));
-         temperature[i]+=dt*(.45*slipPower-(12+std::abs(rubber.vx))*(temperature[i]-25))/4500;
-         wear[i]=std::min(1.,wear[i]+dt*slipPower/5e7);
+         temperature[i]+=dt*(.45*slipPower[i]-(12+std::abs(rubber.vx))*(temperature[i]-25))/4500;
+         wear[i]=std::min(1.,wear[i]+dt*slipPower[i]/5e7);
        }
        fx=g.x;
        tire=f*fx+side*g.y+hit->n*n;
@@ -72,7 +77,9 @@ struct Vehicle {
          Upright upright=kin.kp;
          upright.radius=radius-depth+.25*std::min(.0045,8.6e-6*std::abs(spin[i]));
          rack-=1.3*spin[i]*q.rot(omega).dot(f);
-         rack+=upright.torque(inv.rot(hit->n),inv.rot(f),inv.rot(side),fx,g.y,n,g.mz,g.mx);
+         double kp=upright.torque(inv.rot(hit->n),inv.rot(f),inv.rot(side),fx,g.y,n,g.mz,g.mx);
+         rack+=kp;
+         contact[i]={angle,upright.radius,fx,g.y,n,g.mz,kp,depth,rubber.slipNorm,spin[i],hub[i],psi};
        }
      }else rubber.solve(dt,0,0,0,rolling,0,0,0,0,magic,1);
      rubber.lastRadius=radius-std::max(0.,depth);
@@ -87,7 +94,10 @@ struct Vehicle {
      if(!coupled)spin[i]=Drive::brake(spin[i]+(torques[i]-fx*rolling-roll)*dt/1.3,demand,front,dt);
      rubber.lastRadius+=.25*std::min(.0045,8.6e-6*std::abs(prior[i]));
      V left=q.rot({1,0,0});
-     double jack=sign*tire.dot(left)*kin.patchRate.x+tire.dot(forward)*kin.patchRate.z
+     double shaft=std::abs(drive.shaftNm[i]);
+     double driven=shaft>0?shaft/(shaft+drive.brakeNm[i])*fx*f.dot(forward):0;
+     double jack=sign*tire.dot(left)*kin.patchRate.x+(tire.dot(forward)-driven)*kin.patchRate.z
+       +driven*kin.hubRate.z
        -35*(sign*specific.dot(left)*kin.hubRate.x+specific.dot(forward)*kin.hubRate.z);
      spring=(spring-jack)*up.y;
      vertical[i]+=(tire.y-spring-35*9.81)*dt/35;
@@ -113,23 +123,34 @@ struct Vehicle {
    omega=omega+V{t.x/1600,t.y/1800,t.z/520}*dt;
    q=q.integrate(omega,dt);
  }
- void settle(double speed){
-   rough=true;
+ template<class Observe> void settle(double speed,Observe observe){
+   rough=true;settleSum=0;settleSamples=0;
    for(int j=0;j<1200;j++){
      V z=q.rot({0,0,1});v.x=speed*z.x;v.z=speed*z.z;
      for(int i=0;i<4;i++)spin[i]=(j?std::max(0.,tyres[i].vx):speed)/rollingR[i];
      drive.engine=0;
      sub(.0005,{},Plane{});
+     settleSum+=std::clamp(rack/600.,-1.,1.);++settleSamples;
+     observe(j,*this);
      p.x=p.z=0;
      V world=q.rot(omega);world.y=0;omega=Q{q.v*-1,q.w}.rot(world);
    }
    V z=q.rot({0,0,1});v=V{z.x,0,z.z}.unit()*speed;omega={};
    for(int i=0;i<4;i++){auto& t=tyres[i];t.a=t.k=0;spin[i]=speed/rollingR[i];}
  }
+ void settle(double speed){settle(speed,[](int,const Vehicle&){});}
+ void updateWear(){
+   if(!thermal)for(int i=0;i<4;i++)wear[i]=std::min(1.,wear[i]+.002*(slipPower[i]*1.4e-8+load[i]*std::abs(tyres[i].vx)*2.5e-10));
+ }
  template<class Ground> void tick(Pedals input,const Ground& ground,int count=4){
    double target=-(28*std::numbers::pi/180)*std::clamp(input.steer,-1.,1.);
    steerRate=(target-command)/.002;command=target;
-   ffb=0; for(int i=0;i<count;i++){sub(.002/count,input,ground);ffb+=std::clamp(rack/600.,-1.,1.)/count;}
+   if(count<=0)return;
+   // takeFfbAverage includes the pinned settle on first read.
+   double sum=settleSum;
+   for(int i=0;i<count;i++){sub(.002/count,input,ground);sum+=std::clamp(rack/600.,-1.,1.);}
+   ffb=sum/(count+settleSamples);settleSum=0;settleSamples=0;
+   updateWear();
  }
 };
 struct Clock {

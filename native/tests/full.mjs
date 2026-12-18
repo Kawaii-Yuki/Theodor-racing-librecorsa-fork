@@ -7,7 +7,9 @@ const car='f12026-car/';
 const allowed=new Set(('lut tyre-pressure ac-tyre suspension-kinematics brake-physics aero-wake track-evolution wet-tyres sim-realism track-surfaces auto-gearbox road-texture').split(' ')
   .concat('VehiclePhysics F12026CarConfig TrackColliderQuery ContactPatch steering-torque brush-tyre settle-memo'.split(' ').map(x=>car+x)));
 const hash=x=>createHash('sha256').update(x).digest('hex');
-const tracing=process.argv.includes("--trace"); const trace=[]; if(tracing)globalThis.record=(...args)=>trace.push(args.flat());
+const finiteTrace=process.argv.includes('--finite-trace');
+const settling=process.argv.includes('--settle')||finiteTrace;
+const tracing=process.argv.includes("--trace")||settling; const trace=[]; if(tracing)globalThis.record=(...args)=>trace.push(args.flat());
 const sources={}; const pins=JSON.parse(readFileSync(new URL("./sources.json",import.meta.url)));
 registerHooks({
  resolve(id,ctx){
@@ -30,6 +32,9 @@ registerHooks({
      fx,fy,fz,w.mz,w.mzTwist,w.mx,w.gyroSteerNm,tyreKingpinNm,
      ...[_n,_fw,_lw].map(axis=>[_ex.dot(axis),_ey.dot(axis),_ez.dot(axis)]),w.deflection,w.combinedSlip,w.omega,w.hubY,w.camberLeftRad,w.audit);
      ffbMz += tyreKingpinNm`);
+   if(process.argv.includes('--initial')&&url.endsWith('/VehiclePhysics.ts'))source=source.replace('this.applyWallContacts();',`
+     if((this.auditCounter=(this.auditCounter??0)+1)<=3)console.error(JSON.stringify([this.position.toArray(),this.velocity.toArray(),this.angularVelocity.toArray(),this.wheels.map(w=>[w.omega,w.hubVy,w.fx,w.fy,w.mzTwist,w.steerRad,w.compression,w.vx,w.fz])]));
+     this.applyWallContacts();`);
    if(!url.endsWith('.js')) source=stripTypeScriptTypes(source,{mode:'transform'});
    if(/LC26_CHASSIS|F1_RAIN_TYRE_PACK|F12026_CAR_CONFIG|GT3_FRONT_HARDPOINTS/.test(source)) throw Error(url);
    return {shortCircuit:true,format:'module',source};
@@ -66,7 +71,8 @@ const config={screenName:'Synthetic 1200',chassis:{totalMassKg:1200,frontWeightF
 const ground={query(x,z,y,h){Object.assign(h,{height:0,nx:0,ny:1,nz:0,surface:'road',grip:1});return true}};
 const sim=new VehiclePhysics({config,ground});
 sim.reset(0,0,0,10);
-trace.length=0; const rows=[]; if(tracing)console.error(sim.position.toArray(),sim.velocity.toArray(),sim.quaternion.toArray());
+if(settling)console.error('settle rows',trace.length);
+else trace.length=0; const rows=[]; if(tracing)console.error(sim.position.toArray(),sim.velocity.toArray(),sim.quaternion.toArray());
 for(let i=0;i<1000;i++){
  sim.step(.002,{throttle:i<500?.4:0,brake:i>=750?.35:0,steer:i>=500&&i<750?.08:0});
  const row=[...sim.position.toArray(),...sim.velocity.toArray(),...sim.quaternion.toArray(),...sim.wheels.map(w=>w.omega),sim.takeFfbAverage()];
@@ -74,7 +80,11 @@ for(let i=0;i<1000;i++){
  rows.push(row);
 }
 if(hash(JSON.stringify(rows))!=="70cc2ae2bfba5a39095b06f19cf3c73ea2e346267c0d532c448cd0ff08fa86e2") throw Error("full trace divergence");
-if(process.argv.includes('--finite-shape')){
+if(settling&&!finiteTrace){
+ if(trace.length!==10400)throw Error('unexpected settle length');
+ console.log(trace.map(r=>r.join(' ')).join('\n'));
+}else if(finiteTrace||process.argv.includes('--finite-shape')){
+ trace.length=0;
  // Additional conditioning control only. Original trial and its digest above remain mandatory.
  const alternate=structuredClone(config);
  alternate.tyreCompounds.soft.modelData.falloff_level=.8;
@@ -88,7 +98,8 @@ if(process.argv.includes('--finite-shape')){
    result.push(row);
  }
  console.error('conditioning control SHA256',hash(JSON.stringify(result)));
- console.log(result.map(row=>row.join(',')).join('\n'));
+ if(finiteTrace)console.log(trace.map(r=>r.join(' ')).join('\n'));
+ else console.log(result.map(row=>row.join(',')).join('\n'));
 }else if(process.argv.includes('--sensitivity')){
  const perturbed=new VehiclePhysics({config,ground});
  perturbed.reset(0,0,0,10);

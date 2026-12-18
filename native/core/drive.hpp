@@ -41,6 +41,7 @@ struct Drive {
  }
  // MIT VehiclePhysics.ts solveDrivetrain, dry single driven axle with rigid shafts.
  double engine=0;
+ Wheels shaftNm{},brakeNm{};
  void coupled(Wheels& spin,const Wheels& predictedTorque,const Wheels& resistance,Pedals u,double h){
    int l=layout==Layout::front?0:2,r=l+1;
    double ratio=ratios[gear]*3.6,half=ratio*.5;
@@ -75,6 +76,8 @@ struct Drive {
      prev=accD;accD=std::clamp(prev-.65*(spin[l]-spin[r]),-cap,cap);
      spin[l]+=(accD-prev)/1.3;spin[r]-=(accD-prev)/1.3;
    }
+   shaftNm={};shaftNm[l]=shaftNm[r]=-accC*half/h;
+   for(int i=0;i<4;i++)brakeNm[i]=limit[i]/h;
    engine=std::max(0.,engine);
  }
  static double limitedPedal(double v){return std::clamp(v,0.,1.);}

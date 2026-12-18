@@ -83,3 +83,6 @@ native/core/{drive,vehicle,linkage,tyre}.hpp, tests/{full.mjs,components.cpp,tri
 
 ## 2026-12-18 M3 M4 M5 verify simulated laps and interpolate poses
 native/tests/lap.cpp drives without pose injection, native/tests/session.cpp interpolation checks, session.hpp, TAWMode and CMake. CTest session and physical_lap pass. Release lap.exe ../build/lap.csv FR 75.720 FF 76.494 AWD 75.452 s, <=2.161 m from centreline. Game brush model only. UE wheel blocks, fixed-tick gates, Blueprint readback not built.
+
+## 2026-12-18 M2.5 trace settle, split shaft work and match first FFB reading
+drive/vehicle/tyre.hpp, onset.cpp, sensitivity.cpp, fixtures.ps1, full.mjs, CMake. Release onset.exe ../build/settle.txt records first >1e-10 deltas. At zero-based settle step 1 rear LF-equivalent hub velocity mismatch from treating shaft force as a patch load. Split patch and hub rates with previous brake and drive torque, update dry wear at 500 Hz. First read includes pinned FFB. LF Mz delta -3.516e-8 Nm at step 1, release Y=.47947525576336 m, vx=.00012676028391605. Full limits crossed wheel tick 205 FFB 181. C++ versus itself vx+1e-12 wheel 222 FFB 64 (max 2.03516/1.3104). Control max wheel/FFB 2.558e-13/4.370e-14 vs TS. Original red. Next verify different compiler settings and source inventory.
