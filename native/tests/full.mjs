@@ -97,7 +97,7 @@ if(settling&&!finiteTrace){
    if(!control.stateIsSane()||!row.every(Number.isFinite))throw Error('control');
    result.push(row);
  }
- console.error('conditioning control SHA256',hash(JSON.stringify(result)));
+ if(hash(JSON.stringify(result))!=='41c3874aa9a1b620c0bf871bbb091fbc86731207b730843b0036b94cb7fa024e')throw Error("control trace divergence");
  if(finiteTrace)console.log(trace.map(r=>r.join(' ')).join('\n'));
  else console.log(result.map(row=>row.join(',')).join('\n'));
 }else if(process.argv.includes('--sensitivity')){

@@ -18,3 +18,6 @@ UE/Chaos 직접 구현 대신 engine-agnostic C++와 headless 검증 후 어댑�
 
 ## ADR-006 — M2.5 local comparison (2026-12-18)
 Dry synthetic 1200 kg development probe. One C++ authority, body angular rates in local axes, world vertical hub states, 4 ms clock with two 2 ms ticks and four 0.5 ms substeps each. Frame time above 100 ms is recorded and discarded. Disabled aero area for wingless reference. Steering bump LUT from paired travel is an approximation. Use normalised substep mean for comparison only. Never route this signal to hardware. Provisional engineering gates (position .05 m, speed vector .1 m/s, attitude .01 rad, spin 1 rad/s, normalised FFB .5) set for failure discovery, no claim of physical accuracy. Reassess against component data before adoption. No broadening to pass.
+
+## ADR-007 — 수치 민감도와 게임 실행 분리
+원래 full_parity를 필수 실패 게이트로 유지한다. 추가 대조군은 falloff_level 한 항목만 .8로 변경하고 별도 SHA256과 같은 비교기를 쓴다. 게임용 브러시 Session은 조작 및 시스템 시험용으로 한정한다. 외부 장치 출력은 연결하지 않는다. 실시간 차량은 입력·포즈를 로컬에서만 처리한다. 반복 실패 횟수로 중단하지 않고 별도 실험과 재검증 기록을 남긴다.

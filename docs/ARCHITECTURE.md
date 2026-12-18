@@ -30,3 +30,7 @@ Core 고정 스텝 2ms, 서브스텝 0.5ms를 초기 참조값으로 사용하�
 - 먼저 LUT/수학, 브러시 타이어, 하드포인트와 접촉 샘플 비교. 이후 정지 평형, 가감속, 스키드패드, 턱/요철, 저속/휠락, 프레임 분할/스텝 수렴 비교. FFB/열/마모/AI는 단계별.
 - 초기 허용오차는 변수 절대/상대 + near-zero 기준을 M1에서 기준 재현성으로 설정; 실제 측정 전 숫자 정확도 주장 금지. NaN/Inf, 에너지/부호 비정상, dt 불일치 실패. 교차 플랫폼 bitwise 동일 보장하지 않음.
 - 원본에서 확인된 스크립트: scripts/verify-fixed-tick.ts, verify-step-convergence.ts, verify-tyre-model.ts, verify-powertrain.ts, verify-sim-runtime.ts, lib/flat-track.ts. 전체 실행 전 개별 의존성과 외부 데이터 권리를 확인한다.
+
+## 2026-12-18 구현 상태
+- native/core/vehicle.hpp의 Vehicle이 물리 상태를 소유한다. drive.hpp, linkage.hpp, tyre.hpp, steering.hpp, mechanics.hpp가 계산을 분담한다. 게임은 session.hpp의 브러시 모델, 시험은 고정된 합성 MF 조건을 사용한다. 단일 구동축은 8회 제약 풀이, AWD는 단순 배분과 반사 관성 근사다. 건조 합성 지오메트리 전용이며 모든 차량의 범용 해석기가 아니다.
+- race.hpp가 코스, 게이트, 셋업을 맡는다. unreal/의 TAWVehicleDynamics 플러그인은 실시간 입력, HUD, 절차 생성 블록과 카메라를 연결한다. 자세는 4 ms 구간 안에서 보간하고 랩 판정은 2 ms 이력을 읽는다. 열·마모와 공력은 게임용 간이 모델이다. 패키지 명세, 테스트 결과와 차단점은 PROGRESS 및 M2.5_DIAGNOSTICS 참조.
