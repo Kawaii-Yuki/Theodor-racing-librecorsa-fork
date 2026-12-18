@@ -103,3 +103,6 @@ Remote private fork metadata: Actions enabled, no registered workflows, no webho
 
 ## 2026-12-18 M2.5 isolate feedback instability and add independently pinned refinement
 CMake, core/{tyre,vehicle}.hpp and native/tests. feedback.exe captured 5200 substeps x four corners x 17 TS/C++ channels. Tangent predicted and measured spectral radius 12.245 at 0.5 ms. Native integration enum retains original by default. Independent 16-step matched run changes TS runtime SUBSTEPS only after verifying baseline. No threshold changes. Both Debug and Release CTest original 9/10 (full_parity still fails), refined 10/10 (refined_parity replaces full_parity only in separate profile). Refined max spin 0.0108102 rad/s and FFB .030135. No claim of compatibility with original 4-step trajectory. Next document reproduction and UE prerequisites.
+
+## 2026-12-18 Reproduce original and refined tests and document Windows UE build
+native/tools/verify-matrix.ps1, README, docs/M2.5_STABILITY.md, UE5_WINDOWS.md and DECISIONS.md. Fresh Release/Debug matrices completed. 4-step original fails full_parity in both. Separate 16-step runs pass 10/10 in both. Script correctly returned an overall failure. Local 20-path source inventory checked. UE installation, build and wheel hardware not run. Next verify remote branch and Actions after approved private push. No main or deployment changes.

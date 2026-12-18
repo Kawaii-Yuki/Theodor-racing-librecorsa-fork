@@ -21,3 +21,6 @@ Dry synthetic 1200 kg development probe. One C++ authority, body angular rates i
 
 ## ADR-007 — 수치 민감도와 게임 실행 분리
 원래 full_parity를 필수 실패 게이트로 유지한다. 추가 대조군은 falloff_level 한 항목만 .8로 변경하고 별도 SHA256과 같은 비교기를 쓴다. 게임용 브러시 Session은 조작 및 시스템 시험용으로 한정한다. 외부 장치 출력은 연결하지 않는다. 실시간 차량은 입력·포즈를 로컬에서만 처리한다. 반복 실패 횟수로 중단하지 않고 별도 실험과 재검증 기록을 남긴다.
+
+## ADR-008 — 적분 프로필과 GitHub 검증
+원본 4회와 추가 16회 프로필을 분리한다. 외부 500 Hz와 차량·입력·오차 한계를 유지하고 각 해상도의 TS와 C++을 대조한다. 수렴을 통과하지 못한 32회는 채택하지 않는다. 16회는 명시적 선택이며 기본 4회 수치 동등성 실패가 남는다. verify-matrix.ps1은 어느 한 프로필이라도 실패하면 실패를 보고한다. 이번 사용자 승인에 따라 비공개 포크의 ue5-mit-dev에만 fast-forward push한다. Claude workflow push 제외, job 차단과 skip ci를 사용하며 배포 workflow·main·저장소 전체 설정은 변경하지 않는다.
