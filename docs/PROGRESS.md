@@ -128,3 +128,6 @@ Added the procedural coupe, scenery, adaptive HUD, chase and driver cameras, syn
 
 ## 2026-12-18 Alpha Win64 acceptance and local CI record
 See docs/ALPHA.md and docs/ALPHA_TESTS.md for feature limits, commands, timings, startup diagnostic and next verification. Final Development package succeeded. Offscreen RX 9070 XT 900p 45.08 FPS and 4.94 FPS slowest 1%. 720p reduced settings 37.27 and 4.33. NullRHI 119.98 ticks/s. Zero dropped time on all final benchmark intervals. Renderer stalls remain unresolved. No external assets, distribution or remote review.
+
+## P0 reject wildcard recovery keys and trace the pose pipeline
+2026-12-18. Confirmed Action34=AnyKey in saved Alpha settings. UE input replay at 320 Hz cap against c038649 reproduced Recover on Enter, W, A, D and S. Repair invalid and duplicate slots in memory, reject virtual keys during capture and dispatch, guard garage transition. Recovery resets transient controls and both pose endpoints. Add opt-in P0 timeline and continuity analyser. Editor Core and ResetBindings success. Refined CTest 13/13 both configurations. Replay isolation passed. UAT Win64 Development archive built and matched 41 files. Rendered endurance results follow.

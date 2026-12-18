@@ -5,6 +5,8 @@
 #include "Misc/CommandLine.h"
 #include "Engine/DirectionalLight.h"
 #include "GameFramework/PlayerController.h"
+#include "InputKeyEventArgs.h"
+#include "Camera/PlayerCameraManager.h"
 #include "InputCoreTypes.h"
 #include "ProceduralMeshComponent.h"
 #include "Modules/ModuleManager.h"
@@ -75,7 +77,31 @@ static taw::Pedals Driver(const taw::Vehicle& car,const taw::Circuit& track){
 
 static constexpr uint32 Paints[]={0xf25421,0x0a91ba,0xf1f1e9,0x222635,0x80bc22};
 static const FIntPoint Sizes[]={{1280,720},{1920,1080},{2560,1440},{3840,2160}};
+namespace {
+bool ValidAction(int I,const FKey& K){
+ if(!K.IsValid()||K==EKeys::AnyKey||K.IsGesture()||K.IsTouch()||!K.IsBindableInBlueprints())return false;
+ return I>=22&&I<=24 ? K.IsAxis1D()&&K.IsGamepadKey() : K.IsDigital();
+}
+// Restore unclaimed defaults after accepting legitimate swaps. Never steal a custom key.
+void RepairBindings(TArray<FKey>& Map,const TArray<FKey>& Defaults){
+ TSet<FKey> Taken;
+ for(int I=0;I<Map.Num();++I){
+   if(!ValidAction(I,Map[I])||Taken.Contains(Map[I]))Map[I]=EKeys::Invalid;
+   else Taken.Add(Map[I]);
+ }
+ for(int Pass=0;Pass<2;Pass++)for(int I=0;I<Map.Num();++I){
+   if(Map[I].IsValid())continue;
+   for(int J=0;J<Defaults.Num();++J){
+     if(!Pass&&J!=I)continue;
+     if(ValidAction(I,Defaults[J])&&!Taken.Contains(Defaults[J])){
+       Map[I]=Defaults[J];Taken.Add(Map[I]);break;
+     }
+   }
+ }
+}
+}
 void ATAWCar::SaveOptions(bool Loading){
+ const auto Defaults=GetDefault<ATAWCar>()->Keys;
  if(Benchmark)return;
  for(int I=0;I<Keys.Num();I++){
    FString K=FString::Printf(TEXT("Action%d"),I),Val;
@@ -85,7 +111,14 @@ void ATAWCar::SaveOptions(bool Loading){
      }
    }else GConfig->SetString(TEXT("TAW.Alpha"),*K,*Keys[I].ToString(),GGameUserSettingsIni);
  }
- if(!Loading)GConfig->Flush(false,GGameUserSettingsIni);
+ if(Loading){
+#if !UE_BUILD_SHIPPING
+   if(KeyReplay)Keys[34]=EKeys::AnyKey;
+#endif
+   const auto Original=Keys;
+   RepairBindings(Keys,Defaults);
+   if(Original!=Keys)UE_LOG(LogTemp,Warning,TEXT("P0 rejected invalid or duplicate binding. Recovery keys %s / %s"),*Keys[11].ToString(),*Keys[34].ToString());
+ }else GConfig->Flush(false,GGameUserSettingsIni);
 }
 FString ATAWCar::Option(int Index)const{
  if(Index>=BindStart)return Actions[Index-BindStart]+TEXT("    /    ")+Keys[Index-BindStart].ToString();
@@ -98,10 +131,15 @@ FString ATAWCar::Option(int Index)const{
  return FString(Names[Index-28])+TEXT("    /    ")+(Index<43?Values[Index-28]:FString::Printf(TEXT("%.0f%%"),Synth.gain[Index-43]*100));
 }
 void ATAWCar::StartRun(){
+ ++Generation;
+ Reason=TEXT("StartRun");
+ for(int I=0;I<4;++I){Spins[I]=OldRoll[I]=OldSteer[I]=OldTravel[I]=0;LastTrack[I]=FVector::ZeroVector;}
+ PadTime=WheelTime=-1;
  const auto Profiles=Session.controls.profiles;
  Session=taw::Session{};Session.controls.profiles=Profiles;
  Tuning.apply(Session);Session.car.integration=taw::Vehicle::Integration::Refined;
  Session.roadStep=taw::Quay::step;
+ if(SkipWall)Session.roadStep=[](taw::Vehicle& Car,bool Post,double& Force){if(!Post)taw::Quay::step(Car,false,Force);};
  auto& D=Session.car.drive;
  D.player=true; D.manual=Manual; D.autoClutch=AutoClutch; D.blip=Blip;
  Line.build(Session.car);
@@ -115,7 +153,14 @@ void ATAWCar::StartRun(){
    Settings->ApplySettings(false);ApplyVideo=false;
  }
 }
-void ATAWCar::Recover(){
+void ATAWCar::Recover(const TCHAR* Source){
+ ++ResetCount;
+ Reason=Source;
+ UE_LOG(LogTemp,Display,TEXT("P0 ATAWCar::Recover reason=%s count=%d tick=%llu"),Source,ResetCount,Session.ticks);
+ Session.clock.remainder=0;Session.impact=0;Session.filtered={};
+ auto Profiles=Session.controls.profiles;
+ Session.controls=taw::Controls{};Session.controls.profiles=Profiles;
+ for(int I=0;I<4;++I){Spins[I]=OldRoll[I]=OldSteer[I]=OldTravel[I]=0;LastTrack[I]=FVector::ZeroVector;}
  auto Hit=taw::Quay::sample(Session.car.p);
  auto P=taw::Quay::point(Hit.index);
  auto Delta=taw::Quay::point(Hit.index+1)-P;
@@ -173,7 +218,23 @@ void ATAWCar::Tick(float Seconds){
  if(!BodyMesh){
    Alpha::Coupe(this);
    Benchmark=FParse::Param(FCommandLine::Get(),TEXT("TAWBenchmark"));
+   KeyReplay=FParse::Param(FCommandLine::Get(),TEXT("TAWKeyReplay"));
+   ReplayStart=FPlatformTime::Seconds();
    SaveOptions(true);
+   TraceOn=KeyReplay||FParse::Param(FCommandLine::Get(),TEXT("TAWTrace"));
+   if(TraceOn){
+     TracePath=FPaths::ProjectSavedDir()/FString::Printf(TEXT("P0-%s.csv"),*FGuid::NewGuid().ToString());
+     UE_LOG(LogTemp,Display,TEXT("P0 timeline %s"),*TracePath);
+   }
+   if(Benchmark||KeyReplay){
+     SkipWall=FParse::Param(FCommandLine::Get(),TEXT("TAWNoWall"));
+     SkipRecovery=FParse::Param(FCommandLine::Get(),TEXT("TAWNoRecover"));
+     FixedCamera=FParse::Param(FCommandLine::Get(),TEXT("TAWFixedCamera"));
+     DirectPose=FParse::Param(FCommandLine::Get(),TEXT("TAWDirect"));
+     if(FParse::Param(FCommandLine::Get(),TEXT("TAWFF")))Tuning.drive=taw::Layout::front;
+     if(FParse::Param(FCommandLine::Get(),TEXT("TAWAWD")))Tuning.drive=taw::Layout::all;
+     if(FParse::Param(FCommandLine::Get(),TEXT("TAWEndurance")))RunLength=186;
+   }
    if(!FParse::Param(FCommandLine::Get(),TEXT("nosound"))){
      Wave=NewObject<USoundWaveProcedural>(this);
      Wave->SetSampleRate(48000);Wave->NumChannels=1;Wave->Duration=INDEFINITELY_LOOPING_DURATION;
@@ -182,21 +243,42 @@ void ATAWCar::Tick(float Seconds){
      Audio->SetSound(Wave);Audio->RegisterComponent();
    }
  }
- auto Press=[&](int I){return !Benchmark && PC->WasInputKeyJustPressed(Keys[I]);};
+#if !UE_BUILD_SHIPPING
+ // Input-stack regression, local to this player. No OS input or config writes.
+ if(KeyReplay){
+   const double T=FPlatformTime::Seconds()-ReplayStart;
+   const FKey Sequence[]={EKeys::Enter,EKeys::Enter,EKeys::W,EKeys::A,EKeys::A,EKeys::D,EKeys::D,EKeys::W,EKeys::S,EKeys::S,EKeys::BackSpace,EKeys::BackSpace,EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_FaceButton_Top};
+   constexpr double Times[]={.15,.22,.35,1.5,1.65,2.3,2.45,3.4,3.55,4.3,4.8,4.95,5.5,5.65};
+   constexpr bool Down[]={true,false,true,true,false,true,false,false,true,false,true,false,true,false};
+   if(ReplayIndex<UE_ARRAY_COUNT(Sequence) && T>=Times[ReplayIndex]){
+     int J=ReplayIndex++;
+     PC->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),Sequence[J],
+        Down[J]?IE_Pressed:IE_Released,Down[J]?1.f:0.f,false,FPlatformTime::Cycles64()));
+   }
+   for(int I:{0,1,2,3,11,15,34})if(PC->WasInputKeyJustPressed(Keys[I]))
+     UE_LOG(LogTemp,Display,TEXT("P0 input t=%.5f action=%d key=%s tick=%llu z=%.6f vz=%.6f"),T,I,*Keys[I].ToString(),Session.ticks,Session.car.p.z,Session.car.v.z);
+   if(T>6.2)FPlatformMisc::RequestExit(false);
+ }
+#endif
+ auto Press=[&](int I){return !Benchmark && ValidAction(I,Keys[I]) && PC->WasInputKeyJustPressed(Keys[I]);};
  auto Held=[&](int I){return !Benchmark && PC->IsInputKeyDown(Keys[I]);};
  if(Capture){
    TArray<FKey> List;EKeys::GetAllKeys(List);
    int J=Field-BindStart;
    for(const FKey& K:List){
      bool Axis=J>=22&&J<=24;
-     if(K.IsAxis1D()!=Axis||(!Axis&&!PC->WasInputKeyJustPressed(K))||(Axis&&(!K.IsGamepadKey()||FMath::Abs(PC->GetInputAnalogKeyState(K))<.65)))continue;
+     if(!ValidAction(J,K)||K.IsAxis1D()!=Axis||(!Axis&&!PC->WasInputKeyJustPressed(K))||(Axis&&(!K.IsGamepadKey()||FMath::Abs(PC->GetInputAnalogKeyState(K))<.65)))continue;
      int Other=Keys.IndexOfByKey(K);
      if(Other>=0)Keys.Swap(J,Other);else Keys[J]=K;
      Capture=false;SaveOptions(false);break;
    }
    return;
  }
- if(Press(13)){Garage=true;Session.paused=false;if(Audio)Audio->Stop();}
+ const FVector ActorBefore=GetActorLocation();
+ const bool WasDriving=!Garage;
+ if(Press(13)){
+   if(WasDriving)UE_LOG(LogTemp,Display,TEXT("P0 ATAWCar::Tick explicit garage tick=%llu"),Session.ticks);
+   Garage=true;Session.paused=false;if(Audio)Audio->Stop();}
  if(Press(26))MapRotate=!MapRotate;
  if(Press(27))LineMode=(LineMode+1)%3;
  if(Press(28)&&!Session.car.drive.reverse){Manual=!Manual;Session.car.drive.manual=Manual;if(!Manual)Session.car.drive.reverse=false;}
@@ -211,14 +293,17 @@ void ATAWCar::Tick(float Seconds){
    BodyMesh->SetRelativeScale3D(FVector(1,Tuning.bodyWidth/1.76,1));
    SetActorLocationAndRotation(FVector(0,0,48),FRotator::ZeroRotator);
    Cam->SetRelativeLocationAndRotation({-540,310,144},FRotator(-11,-29,0));
-   if(!Benchmark&&!Press(15)){Session.ffb=0;return;}
+   if(Capture||(!Benchmark&&!Press(15))){Session.ffb=0;return;}
    StartRun();
  }
  if(Press(14))ShowData=!ShowData;
  if(Press(12)){Session.paused=!Session.paused;PhysicsTime=0;}
  if(Press(8)||Press(33))View=(View+1)%5;
  if(Press(10))Lights=!Lights;
- if(Press(11)||Press(34)){Recover();PhysicsTime=0;}
+ if(WasDriving&&!SkipRecovery&&(Press(11)||Press(34))){
+   Recover(Press(11)?TEXT("Recover_key11"):TEXT("Recover_pad34"));PhysicsTime=0;
+   UE_LOG(LogTemp,Display,TEXT("P0 Recover post tick=%llu z=%.6f vz=%.6f"),Session.ticks,Session.car.p.z,Session.car.v.z);
+ }
  auto& Gearbox=Session.car.drive;
  Gearbox.hand=Held(4)||Held(29)?1:0;
  Gearbox.clutch=Held(7)||Held(32)?1:0;
@@ -236,7 +321,10 @@ void ATAWCar::Tick(float Seconds){
  if(Elapsed>10){Session.paused=true;Session.clock.dropped+=Elapsed;}
  const bool WheelActive=Now-WheelTime<.1;
  const bool PadActive=Now-PadTime<.5&&!U.throttle&&!U.brake&&!U.steer;
+ double Correction=0,Defect=0;
+ int Contacts=0;
  Session.advance(Elapsed,[&]{
+   auto PriorV=Session.car.v;
    auto Old=Session.car.p;
    if(Session.ticks%2==0)for(int I=0;I<4;I++){
      OldRoll[I]=Spins[I];OldSteer[I]=Session.car.heading[I];OldTravel[I]=Session.car.travel[I];
@@ -246,6 +334,13 @@ void ATAWCar::Tick(float Seconds){
    else if(PadActive)Session.step(Pad,taw::Device::pad);
    else Session.step(U,taw::Device::keyboard);
    for(int I=0;I<4;I++)Spins[I]-=Session.car.spin[I]*.002*57.29578;
+   if(TraceOn){
+     const auto& Adjusted=Session.correction;
+     double Magnitude=std::sqrt(Adjusted.dot(Adjusted));
+     Correction+=Magnitude;Contacts+=int(Magnitude>0);
+     auto Residual=Session.car.p-Old-Adjusted-(PriorV+Session.car.v)*.001;
+     Defect=std::max(Defect,std::sqrt(Residual.dot(Residual)));
+   }
    Course.update(Old,Session.car.p,.002);
  });
  if(Benchmark){
@@ -258,21 +353,58 @@ void ATAWCar::Tick(float Seconds){
      Start-Started,(Start-Previous)*1000,Elapsed,Cost*1000,Session.car.substeps-Count,
      Session.clock.dropped,std::sqrt(Session.car.v.dot(Session.car.v)),int(Course.next));
    Previous=Start;
-   if(Start-Started>=35){
+   if(Start-Started>=RunLength){
      const FString Path=FPaths::ProjectSavedDir()/TEXT("TAWBenchmark.csv");
      if(!FFileHelper::SaveStringToFile(Samples,*Path)) UE_LOG(LogTemp,Error,TEXT("Benchmark write failed"));
      FPlatformMisc::RequestExit(false);
    }
  }
  auto& Sim=Session.car;
- double Blend=std::clamp(Session.clock.remainder/.004,0.,1.);
- auto P=Session.renderPosition().ue()*100;auto Q=Session.renderRotation().ue();
+ double Blend=DirectPose?1.:std::clamp(Session.clock.remainder/.004,0.,1.);
+ auto P=(DirectPose?Sim.p:Session.renderPosition()).ue()*100;auto Q=(DirectPose?Sim.q:Session.renderRotation()).ue();
  for(int i=0;i<4;i++){
    Wheels[i]->SetRelativeRotation(FRotator(std::fmod(std::lerp(OldRoll[i],Spins[i],Blend),360.),-std::lerp(OldSteer[i],Sim.heading[i],Blend)*57.29578,0));
    Wheels[i]->SetRelativeLocation(FVector(i<2?130:-130,i%2?80:-80,100*(Sim.hubRest-.48+std::lerp(OldTravel[i],Sim.travel[i],Blend))));
  }
  SetActorLocationAndRotation(FVector(P.x,P.y,P.z),FQuat(Q.v.x,Q.v.y,Q.v.z,Q.w));
  Present(Session.paused?0:Seconds,Held(9));
+ if(TraceOn){
+   const auto Actor=GetActorLocation(),Camera=Cam->GetComponentLocation();
+   const auto R=GetActorQuat();
+   const auto& C=Sim;
+   const auto Velocity=C.v.ue();
+   const auto Acc=(C.specific-taw::V{0,9.81,0}).ue();
+   const auto Core=C.p.ue(),Prev=Session.previousPosition.ue();
+   const auto Rot=C.q.ue();
+   const auto ActualView=PC->PlayerCameraManager?PC->PlayerCameraManager->GetCameraLocation():Camera;
+   const double T=Start-ReplayStart;
+   if(TraceData.IsEmpty()&&!LastTrace){
+     TraceData=TEXT("wall_s,frame_ms,generation,tick,snap_s,substeps,blend,px,py,pz,qx,qy,qz,qw,prevx,prevy,prevz,rx,ry,rz,ax,ay,az,aqx,aqy,aqz,aqw,cx,cy,cz,vx,vy,vz,gx,gy,gz,contacts,correction_m,resets,reason,offtrack,invalid,gate,laps,preAx,preAy,preAz,povX,povY,povZ,drift_m,dropped,brake,steer,layout,simulating\n");
+   }
+   TraceData+=FString::Printf(TEXT("%.9f,%.6f,%d,%llu,%.6f,%llu,%.9f,%.9f,%.9f,%.9f,%.10f,%.10f,%.10f,%.10f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,"),
+     T,LastTrace?(T-LastTrace)*1000:0.,Generation,Session.ticks,Session.ticks*.002,C.substeps,Blend,
+     Core.x,Core.y,Core.z,Rot.v.x,Rot.v.y,Rot.v.z,Rot.w,Prev.x,Prev.y,Prev.z,P.x*.01,P.y*.01,P.z*.01);
+   TraceData+=FString::Printf(TEXT("%.9f,%.9f,%.9f,%.10f,%.10f,%.10f,%.10f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,"),
+     Actor.X*.01,Actor.Y*.01,Actor.Z*.01,R.X,R.Y,R.Z,R.W,Camera.X*.01,Camera.Y*.01,Camera.Z*.01,
+     Velocity.x,Velocity.y,Velocity.z,Acc.x,Acc.y,Acc.z);
+   TraceData+=FString::Printf(TEXT("%d,%.10f,%d,%s,%d,%d,%d,%d,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.12f,%.8f,%.6f,%.6f,%d,%d\n"),
+     Contacts,Correction,ResetCount,*Reason,int(Course.distance(C.p)>9),int(Course.invalid),Course.next,Course.laps,
+     ActorBefore.X*.01,ActorBefore.Y*.01,ActorBefore.Z*.01,ActualView.X*.01,ActualView.Y*.01,ActualView.Z*.01,
+     Defect,Session.clock.dropped,Session.filtered.brake,Session.filtered.steer,int(C.drive.layout),int(BodyMesh->IsSimulatingPhysics()));
+   LastTrace=T;
+   Reason=TEXT("none");
+   if(TraceData.Len()>524288 || (Benchmark && Start-Started>=RunLength) || (KeyReplay && T>6.2))FlushTrace();
+ }
+}
+void ATAWCar::FlushTrace(){
+ if(TraceData.IsEmpty())return;
+ if(!FFileHelper::SaveStringToFile(TraceData,*TracePath,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+    &IFileManager::Get(),FILEWRITE_Append)){UE_LOG(LogTemp,Error,TEXT("P0 trace write failed"));}
+ else TraceData.Reset();
+}
+void ATAWCar::EndPlay(const EEndPlayReason::Type EndPlayReason){
+ FlushTrace();
+ Super::EndPlay(EndPlayReason);
 }
 void ATAWCar::Present(float Dt,bool Rear){
  auto& Sim=Session.car;
@@ -319,6 +451,7 @@ void ATAWCar::Present(float Dt,bool Rear){
    Smoke[I]->SetRelativeLocation(Wheels[I]->GetRelativeLocation()+FVector(-32,0,-21));
    Smoke[I]->SetRelativeScale3D(FVector(.85+.25*std::sin(GetWorld()->GetTimeSeconds()*21+I)));
  }
+ if(FixedCamera){Cam->SetRelativeLocationAndRotation(FVector(-610,0,202),FRotator(-11,0,0));return;}
  FVector Positions[]={{-610,0,202},{-900,0,320},{-17,-33,59},{85,0,50},{222,0,10}};
  double Pitch[]={-11,-14,-4,-5,-2};
  FVector Destination=Rear?FVector(-224,0,48):Positions[View];
@@ -476,6 +609,27 @@ void ATAWHud::DrawHUD(){
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTAWBindings,"TAW.Simulation.ResetBindings",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FTAWBindings::RunTest(const FString& Parameters){
+ const auto Defaults=GetDefault<ATAWCar>()->Keys;
+ auto Map=Defaults;
+ Map[34]=EKeys::AnyKey;
+ Map.Swap(0,1);
+ RepairBindings(Map,Defaults);
+ TestTrue(TEXT("Wildcard restored"),Map[34]==EKeys::Gamepad_FaceButton_Top);
+ TestTrue(TEXT("Custom swap retained"),Map[0]==EKeys::S && Map[1]==EKeys::W);
+ Map[11]=Map[0];Map[34]=EKeys::Gamepad_LeftX;
+ RepairBindings(Map,Defaults);
+ TSet<FKey> Seen;
+ for(int I=0;I<Map.Num();I++){
+   TestTrue(TEXT("Concrete and unique"),ValidAction(I,Map[I])&&!Seen.Contains(Map[I]));
+   Seen.Add(Map[I]);
+ }
+ TestFalse(TEXT("Cannot capture AnyKey"),ValidAction(34,EKeys::AnyKey));
+ TestFalse(TEXT("Cannot bind an axis to recovery"),ValidAction(11,EKeys::Gamepad_LeftX));
+ return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTAWSessionTest,"TAW.Simulation.Core",
  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FTAWSessionTest::RunTest(const FString& Parameters){

@@ -47,7 +47,7 @@ public:
  bool MapRotate=false,DynamicFov=true,Manual=false,AutoClutch=true,Blip=true,Lights=false,VSync=false,Capture=false,ApplyVideo=false;
  double Shake=.1,Follow=9,GuideTime=0;
  void Present(float Dt,bool Rear);
- void Recover();
+ void Recover(const TCHAR* Source);
  void StartRun();
  void SaveOptions(bool Loading);
  FString Option(int Index)const;
@@ -59,6 +59,15 @@ public:
  double PadTime=-1;
  void Adjust(int Direction);
  bool Garage=true;
+ bool TraceOn=false,SkipWall=false,SkipRecovery=false,DirectPose=false,FixedCamera=false;
+ double RunLength=35,LastTrace=0;
+ int ResetCount=0,Generation=0;
+ FString TracePath,TraceData,Reason;
+ void FlushTrace();
+ virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+ bool KeyReplay=false;
+ double ReplayStart=0;
+ int ReplayIndex=0;
  bool Benchmark=false;
  double Started=0,Previous=0,PhysicsTime=0,LastShift=0;
  double OldRoll[4]{},OldSteer[4]{},OldTravel[4]{};
