@@ -6,7 +6,8 @@ name: Claude review
 # and says so. The script holds the full list of files it leaves out; the list below only saves starting a runner.
 on:
   push:
-    branches: ['**']
+    # The MIT development branch must never invoke an external reviewer.
+    branches-ignore: ['ue5-mit-dev']
     paths-ignore:
       - '**/*.md'
       - '**/*.png'
@@ -39,7 +40,7 @@ permissions:
 
 jobs:
   review:
-    if: github.actor != 'dependabot[bot]'
+    if: github.ref != 'refs/heads/ue5-mit-dev' && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     # A large push is read in several requests, four at a time
     timeout-minutes: 45

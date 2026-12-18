@@ -97,3 +97,6 @@ TAWMode.cpp and native/tools/check-ue.ps1. Added TAW.Simulation.Core UE automati
 
 ## 2026-12-18 M2.5 reproduce long horizon sensitivity with one wheel
 native/tests/{full.mjs,fixtures.ps1,isolated.cpp}, CMake, docs/M2.5_DIAGNOSTICS.md. node full.mjs --isolated and isolated.exe isolated.txt. No chassis, first Fx difference 4.55e-13 N at 793, wheel >1 rad/s at 3516, peak 2.52278 rad/s. Control 1.07e-14. Diagnostic exit 0 means trace read, not parity. Release CTest rerun 9/10 exit 8. UE and binary gates open.
+
+## 2026-12-18 Guard ue5-mit-dev against external review
+Remote private fork metadata: Actions enabled, no registered workflows, no webhooks or open PR from dev, no previous dev runs. Guard Claude push and job on this branch, retain skip ci and verify remote after a single fast forward. Deployment YAML scoped to main/master. Pre-work snapshot local-snapshot-dfc122f.
