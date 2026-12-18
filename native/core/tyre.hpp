@@ -4,6 +4,15 @@
 namespace taw {
 // Dry synthetic subset of MIT VehiclePhysics.ts. No outside tyre tables.
 struct Tyre {
+ double shape=1.0001;
+ static double fit(double falloff){
+   double lo=1.0001,hi=1.99;
+   for(int i=0;i<60;i++){
+     double c=.5*(lo+hi);
+     if(std::sin(c*std::atan(3*std::tan(std::numbers::pi/(2*c))))>falloff)lo=c;else hi=c;
+   }
+   return .5*(lo+hi);
+ }
  double k{},a{},length{},vx{},lastRadius=.32;
  Twist twist;
  struct Output {double x,y,mz,mx;};
@@ -20,7 +29,7 @@ struct Tyre {
    double peak0=std::tan(7*pi/180),peak=peak0*std::pow(x,.9)/loadFactor;
    double sx=k/.1,sy=a/peak,s=std::hypot(sx,sy);
    // fitMagicFormula(1) converges to its lower boundary.
-   constexpr double C=1.0001;
+   const double C=shape;
    double B=std::tan(pi/(2*C)),cf=C*B;
    double scale=s>1e-6?std::sin(C*std::atan(B*s))/s:cf;
    double fx=cap*sx*scale,fy=-cap*sy*scale;

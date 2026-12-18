@@ -74,7 +74,37 @@ for(let i=0;i<1000;i++){
  rows.push(row);
 }
 if(hash(JSON.stringify(rows))!=="70cc2ae2bfba5a39095b06f19cf3c73ea2e346267c0d532c448cd0ff08fa86e2") throw Error("full trace divergence");
-if(tracing){if(trace.length!==8000||trace.some(r=>!r.every(Number.isFinite)))throw Error('trace'); console.log(trace.map(r=>r.join(' ')).join('\n'));}else if(process.argv.includes("--csv")) console.log(rows.map(row=>row.join(",")).join("\n")); else if(!process.argv.includes("--components")) console.log(hash(JSON.stringify(sources)),hash(JSON.stringify(config)),hash(JSON.stringify(rows)),[499,749,999].map(i=>rows[i].slice(0,6)));
+if(process.argv.includes('--finite-shape')){
+ // Additional conditioning control only. Original trial and its digest above remain mandatory.
+ const alternate=structuredClone(config);
+ alternate.tyreCompounds.soft.modelData.falloff_level=.8;
+ const control=new VehiclePhysics({config:alternate,ground});
+ control.reset(0,0,0,10);
+ const result=[];
+ for(let i=0;i<rows.length;i++){
+   control.step(.002,{throttle:i<500?.4:0,brake:i>=750?.35:0,steer:i>=500&&i<750?.08:0});
+   const row=[...control.position.toArray(),...control.velocity.toArray(),...control.quaternion.toArray(),...control.wheels.map(w=>w.omega),control.takeFfbAverage()];
+   if(!control.stateIsSane()||!row.every(Number.isFinite))throw Error('control');
+   result.push(row);
+ }
+ console.error('conditioning control SHA256',hash(JSON.stringify(result)));
+ console.log(result.map(row=>row.join(',')).join('\n'));
+}else if(process.argv.includes('--sensitivity')){
+ const perturbed=new VehiclePhysics({config,ground});
+ perturbed.reset(0,0,0,10);
+ perturbed.velocity.x+=1e-12;
+ const peaks=[0,0,0,0],first=[-1,-1,-1,-1];
+ for(let i=0;i<rows.length;i++){
+   perturbed.step(.002,{throttle:i<500?.4:0,brake:i>=750?.35:0,steer:i>=500&&i<750?.08:0});
+   const r=rows[i];
+   const diff=[Math.hypot(...perturbed.position.toArray().map((x,j)=>x-r[j])),
+    Math.hypot(...perturbed.velocity.toArray().map((x,j)=>x-r[3+j])),
+    Math.max(...perturbed.wheels.map((w,j)=>Math.abs(w.omega-r[j+10]))),
+    Math.abs(perturbed.takeFfbAverage()-r[14])];
+   diff.forEach((e,j)=>{ if(!Number.isFinite(e))throw Error('nonfinite');peaks[j]=Math.max(e,peaks[j]); if(first[j]<0&&e>[.05,.1,1,.5][j])first[j]=i; });
+ }
+ console.log({peaks,first});
+}else if(tracing){if(trace.length!==8000||trace.some(r=>!r.every(Number.isFinite)))throw Error('trace'); console.log(trace.map(r=>r.join(' ')).join('\n'));}else if(process.argv.includes("--csv")) console.log(rows.map(row=>row.join(",")).join("\n")); else if(!process.argv.includes("--components")) console.log(hash(JSON.stringify(sources)),hash(JSON.stringify(config)),hash(JSON.stringify(rows)),[499,749,999].map(i=>rows[i].slice(0,6)));
 
 if(process.argv.includes('--components')){
  const {buildDoubleWishboneHardpoints,solveAxleKinematics3D}=await import('../../src/lib/sim/suspension-kinematics');

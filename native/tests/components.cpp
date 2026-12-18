@@ -1,5 +1,6 @@
 #include "../core/mechanics.hpp"
 #include "../core/sweep.hpp"
+#include "../core/linkage.hpp"
 #include <fstream>
 #include <iostream>
 using namespace taw;
@@ -17,6 +18,8 @@ int main(int argc,char** argv){
    char type;double x,y,z,b,c;
    if(!(in>>type>>x>>y>>z))return 2;
    if(i<33&&type=='K'&&in>>b){
+     auto l=linkage(x,0,-1,.306);
+     if(!(std::abs(l.lean-y)<1e-10&&std::abs(l.kp.angle-z)<1e-10))return 8;
      check(0,lut(camber,x*100+8)-y);check(1,lut(toe,x*100+8)-z);check(2,lut(rollHeight,x*100+8)-b);
    }else if(i>=33&&i<51&&type=='T'&&in>>b){
      V f=friction(x,y,3000);check(3,f.x/3000-z);check(3,f.z/3000-b);
