@@ -140,3 +140,6 @@ See docs/ALPHA.md and docs/ALPHA_TESTS.md for feature limits, commands, timings,
 
 ## Reconnect procedural audio on garage exit and expose driver options
 2026-12-18. Each start owns a fresh procedural wave. Previously 14 of 21 launches stalled with queued bytes. UE deterministic mixer now reports 21 audible signal envelopes at start and 21 on resume. Added input-driven trial, HUD, gear and assist controls and gate posts. UE Core and ResetBindings passed under both languages. Language selection for the automated command avoids a Korean-only engine startup diagnostic. See REFINED.md for the control run.
+
+## Record Refined Win64 regression evidence and driving guide
+See REFINED.md for before and after measurements and unresolved issues. FR D3D12 offscreen 186.018 s, two laps, no unexpected recovery or dropped simulation time. Rendering under concurrent load remains uneven. Old packages preserved. No binary distribution.
