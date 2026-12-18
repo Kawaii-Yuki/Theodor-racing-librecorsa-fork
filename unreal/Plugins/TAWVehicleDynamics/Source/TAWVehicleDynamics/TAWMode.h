@@ -2,7 +2,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/Pawn.h"
-#include "session.hpp"
+#include "GameFramework/HUD.h"
+#include "race.hpp"
 #include "TAWMode.generated.h"
 UCLASS()
 class TAWVEHICLEDYNAMICS_API ATAWMode : public AGameModeBase {
@@ -18,10 +19,20 @@ public:
  ATAWCar();
  virtual void Tick(float Seconds) override;
  taw::Session Session;
+ taw::Circuit Course;
+ taw::Setup Tuning;
+ int32 Field=0;
+ bool Garage=true;
  taw::Pedals Wheel{};
  double WheelTime=-1;
  UFUNCTION(BlueprintCallable, Category="TAW")
  void SupplyWheel(float Throttle,float Brake,float Steering);
  UFUNCTION(BlueprintPure, Category="TAW")
  float PreviewTorque() const {return float(Session.ffb);}
+};
+UCLASS()
+class TAWVEHICLEDYNAMICS_API ATAWHud : public AHUD {
+ GENERATED_BODY()
+public:
+ virtual void DrawHUD() override;
 };

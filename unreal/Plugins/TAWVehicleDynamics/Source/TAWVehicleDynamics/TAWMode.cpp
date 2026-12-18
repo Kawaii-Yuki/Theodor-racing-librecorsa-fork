@@ -26,7 +26,7 @@ static UProceduralMeshComponent* Block(AActor* Owner,FName Name,FVector Extent){
  Mesh->CreateMeshSection(0,V,I,N,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>(),false);
  return Mesh;
 }
-ATAWMode::ATAWMode(){DefaultPawnClass=nullptr;}
+ATAWMode::ATAWMode(){DefaultPawnClass=nullptr;HUDClass=ATAWHud::StaticClass();}
 void ATAWMode::BeginPlay(){
  Super::BeginPlay();
  auto* W=GetWorld();
@@ -34,6 +34,20 @@ void ATAWMode::BeginPlay(){
  auto* Road=W->SpawnActor<AActor>();
  Block(Road,TEXT("Surface"),FVector(50000,50000,10));
  Road->SetActorLocation(FVector(0,0,-10));
+ const auto& Gates=taw::Circuit::gates;
+ for(size_t i=0;i<Gates.size();++i){
+   auto A=Gates[i].ue()*100,B=Gates[(i+1)%Gates.size()].ue()*100;
+   FVector Start(A.x,A.y,0),End(B.x,B.y,0),D=End-Start;
+   FVector Across=FVector::CrossProduct(FVector::UpVector,D.GetSafeNormal());
+   for(int S:{-1,1}){
+     auto* Rail=W->SpawnActor<AActor>();
+     Block(Rail,TEXT("Kerb"),FVector(D.Size()*.5,15,8));
+     Rail->SetActorLocationAndRotation((Start+End)*.5+Across*(S*900.),D.Rotation());
+     auto* Marker=W->SpawnActor<AActor>();
+     Block(Marker,TEXT("Marker"),FVector(30,30,i?100:220));
+     Marker->SetActorLocation(End+Across*(S*900.));
+   }
+ }
  if(auto* PC=W->GetFirstPlayerController()){
    auto* Car=W->SpawnActor<ATAWCar>(FVector(0,0,48),FRotator::ZeroRotator);
    if(Car)PC->Possess(Car);
@@ -58,14 +72,54 @@ void ATAWCar::Tick(float Seconds){
    Block(this,TEXT("Body"),FVector(200,88,30));
    Block(this,TEXT("Cabin"),FVector(90,72,26))->SetRelativeLocation(FVector(-18,0,55));
  }
+ if(PC->WasInputKeyJustPressed(EKeys::R)){Garage=true;Session.paused=false;}
+ if(Garage){
+   if(PC->WasInputKeyJustPressed(EKeys::Tab))Field=(Field+1)%3;
+   if(PC->WasInputKeyJustPressed(EKeys::Left))Tuning.change(Field,-1);
+   if(PC->WasInputKeyJustPressed(EKeys::Right))Tuning.change(Field,1);
+   if(auto* Body=FindObjectFast<UProceduralMeshComponent>(this,TEXT("Body")))
+     Body->SetRelativeScale3D(FVector(1,Tuning.bodyWidth/1.76,1));
+   SetActorLocationAndRotation(FVector(0,0,48),FRotator::ZeroRotator);
+   if(!PC->WasInputKeyJustPressed(EKeys::Enter)){Session.ffb=0;return;}
+   Session=taw::Session{};Tuning.apply(Session);Course={};Garage=false;
+ }
+ if(PC->WasInputKeyJustPressed(EKeys::P))Session.paused=!Session.paused;
  taw::Pedals U{double(PC->IsInputKeyDown(EKeys::W)),double(PC->IsInputKeyDown(EKeys::S)),
   double(PC->IsInputKeyDown(EKeys::D))-double(PC->IsInputKeyDown(EKeys::A))};
  taw::Pedals Pad{PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis),
   PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis),PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX)};
+ auto Old=Session.car.p;
+ auto Steps=Session.ticks;
  if(GetWorld()->GetTimeSeconds()-WheelTime<.1) Session.frame(Seconds,Wheel,taw::Device::wheel);
  else if(Pad.throttle>.02||Pad.brake>.02||FMath::Abs(Pad.steer)>.08)Session.frame(Seconds,Pad,taw::Device::pad);
  else Session.frame(Seconds,U,taw::Device::keyboard);
  auto& Sim=Session.car;
+ if(Session.ticks>Steps)Course.update(Old,Sim.p,.002*(Session.ticks-Steps));
  auto P=Sim.p.ue()*100;auto Q=Sim.q.ue();
  SetActorLocationAndRotation(FVector(P.x,P.y,P.z),FQuat(Q.v.x,Q.v.y,Q.v.z,Q.w));
+}
+void ATAWHud::DrawHUD(){
+ Super::DrawHUD();
+ auto* Car=PlayerOwner?Cast<ATAWCar>(PlayerOwner->GetPawn()):nullptr;
+ if(!Car)return;
+ const auto& S=Car->Session;
+ const auto& C=Car->Course;
+ FLinearColor Mint(.1f,.95f,.64f);
+ DrawRect(FLinearColor(.009f,.015f,.028f,.9f),32,32,480,172);
+ DrawRect(Mint,32,32,5,172);
+ DrawText(TEXT("TAW    /    NORTH QUAY     01"),Mint,54,46,nullptr,1.25f);
+ if(Car->Garage){
+   auto T=Car->Tuning;
+   const TCHAR* Drives[]={TEXT("FF"),TEXT("FR"),TEXT("AWD")};
+   FString Lines[]={FString::Printf(TEXT("Drive    %s"),Drives[int(T.drive)]),
+     FString::Printf(TEXT("Downforce area    %.2f m2"),T.wing),
+     FString::Printf(TEXT("Body width    %.2f m"),T.bodyWidth)};
+   for(int i=0;i<3;i++)DrawText(Lines[i],Car->Field==i?Mint:FLinearColor::White,54,78+24*i);
+   DrawText(TEXT("TAB select    LEFT / RIGHT adjust    ENTER drive"),Mint,54,171);
+   return;
+ }
+ DrawText(FString::Printf(TEXT("%03.0f km/h    G%d     %04.0f rpm"),3.6*std::sqrt(S.car.v.dot(S.car.v)),S.car.drive.gear+1,S.car.drive.rpm),FLinearColor::White,54,79,nullptr,1.6f);
+ DrawText(FString::Printf(TEXT("LAP %d     %.3f s      BEST %.3f     GATE %d"),C.laps+1,C.elapsed,C.best,C.next),Mint,54,117);
+ DrawText(S.paused?TEXT("PAUSED"):C.invalid?TEXT("OFF COURSE   /   LAP INVALID"):TEXT("TIME TRIAL"),C.invalid?FLinearColor::Red:Mint,54,144);
+ DrawText(TEXT("WASD drive     P pause     R garage"),FLinearColor::White,54,172);
 }
