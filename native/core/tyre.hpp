@@ -16,6 +16,7 @@ struct Tyre {
         }
         return .5 * (lo + hi);
     }
+    double contactGrip=1;
     double vy{}, slipSpeed{}, aligning{}, torsion{}, forceX{}, forceY{};
     double slipNorm{}, k{}, a{}, length{}, vx{}, lastRadius = .32;
     Twist twist;
@@ -24,6 +25,7 @@ struct Tyre {
     };
     Output solve(double h, double speed, double lateral, double spin, double roll, double n,
                  double depth, double lean, double rate, bool magic, double grip) {
+        contactGrip=grip;
         vx = speed;
         vy = lateral;
         slipSpeed = spin * roll - speed;

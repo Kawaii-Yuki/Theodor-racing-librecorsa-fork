@@ -22,7 +22,7 @@ int main(int argc,char** argv){
    double slip=std::atan2(v.x,std::max(1.,v.z))*57.29578;
    double yaw=c.omega.y*57.29578;
    double absLevel=1-*std::min_element(ctrl.pressure.begin(),ctrl.pressure.end());
-   double tc=1-ctrl.traction,stability=std::max(0.,*std::max_element(c.drive.brakeDelta.begin(),c.drive.brakeDelta.end()));
+   double tc=1-ctrl.traction,stability=ctrl.escAmount;
    double counter=s.filtered.steer-ctrl.intent.steer;
    if(i<1000){
     peakCut=std::max(peakCut,tc);

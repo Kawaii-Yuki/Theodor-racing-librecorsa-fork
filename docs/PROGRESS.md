@@ -143,3 +143,6 @@ See docs/ALPHA.md and docs/ALPHA_TESTS.md for feature limits, commands, timings,
 
 ## Record Refined Win64 regression evidence and driving guide
 See REFINED.md for before and after measurements and unresolved issues. FR D3D12 offscreen 186.018 s, two laps, no unexpected recovery or dropped simulation time. Rendering under concurrent load remains uneven. Old packages preserved. No binary distribution.
+
+## Integrate AT paddle holds, keyboard direction changes and per-wheel slip control
+2026-12-19. AT now accounts for brake demand, lift, acceleration and steering. Closed-loop TC and ABS use tyre state and independent brake requests. Fixed separate raw analogue pedal mapping and automatic clutch handbrake regressions without changing tests. Native Release and Debug CTest 16/16 each, including 72 traction cases, 24 brake cases and six acceleration/deceleration cycles.

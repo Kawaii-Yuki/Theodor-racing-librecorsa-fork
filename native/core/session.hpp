@@ -43,7 +43,10 @@ struct Session {
         filtered = controls.process(raw,device,car);
         if(car.drive.player){
             auto local=Q{car.q.v * -1,car.q.w};
-            car.drive.plan(local.rot(car.v).z,filtered.throttle,local.rot(car.specific).x/9.81);
+            auto g=local.rot(car.specific)*(1./9.81);
+            car.drive.plan(local.rot(car.v).z,filtered.throttle,g.x,
+                std::max(filtered.brake,device==Device::keyboard && car.drive.reverse?raw.throttle:raw.brake),
+                g.z,car.command,raw.throttle<=.01);
         }
         if(roadStep)roadStep(car,false,impact);
         car.tick(filtered, Plane{});

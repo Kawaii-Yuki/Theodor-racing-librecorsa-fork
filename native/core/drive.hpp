@@ -18,6 +18,8 @@ struct Drive {
     enum class Mode { Normal, Sport, Race, Manual, ManualClutch };
     Mode mode=Mode::Normal;
     bool protect=true, match=true;
+    double cornerHold=0,brakeHold=0,longG=0,previousDemand=0;
+    double paddleSeconds=4, paddleLeft=0;
     double dwell=0, plannedRPM=0, wheelN=0, nextN=0, lateralG=0, request=0;
     static constexpr double finalDrive=3.6, efficiency=.94, tyreRadius=.315, redline=7000;
     static double powerKW(double r){
@@ -29,20 +31,31 @@ struct Drive {
         return (gas*torqueNm-(1-gas)*25)*ratios[index]*finalDrive*efficiency/tyreRadius;
     }
     void setMode(Mode value){
+        paddleLeft=0;
         mode=value;manual=value==Mode::Manual||value==Mode::ManualClutch;
         autoClutch=value!=Mode::ManualClutch;
     }
     bool canChange(int delta,double speed) const{
-        if(!manual||shift>0||(!autoClutch && clutch<.8))return false;
+        if((!manual && (!player || reverse || gear+delta<0)) || std::abs(delta)!=1 || shift>0||(!autoClutch && clutch<.8))return false;
         int next=(reverse?-1:gear)+delta;
         if(next< -1||next>4||((reverse||next<0)&&std::abs(speed)>1))return false;
         double target=std::abs(speed)*ratios[std::max(0,next)]*finalDrive*9.54929658551372/tyreRadius;
-        return !protect || target<=redline;
+        if(manual && !protect)return true;
+        double projected=delta<0 && !reverse && next>=0 && rpm>2200 ?
+            rpm*ratios[next]/ratios[gear]:0;
+        return std::max(target,projected)<redline;
     }
     // Sample once per 2 ms, independently of the integrator iteration count.
-    void plan(double speed,double gas,double lat){
+    void plan(double speed,double gas,double lat,double brake=0,double longitudinal=0,double steerRad=0,bool lifted=false){
         request=gas;lateralG=std::abs(lat);
         dwell=std::max(0.,dwell-.002);
+        longG+=.04*(longitudinal-longG);
+        bool braking=brake>.005 || (gas<.08 && longG<-.16);
+        brakeHold=braking?.32:std::max(0.,brakeHold-.002);
+        bool turning=lateralG>.30 || (std::abs(speed)>5 && std::abs(steerRad)*speed*speed>8.);
+        cornerHold=turning?.42:std::max(0.,cornerHold-.002);
+        bool kick=gas>.82 && previousDemand<=.82;
+        previousDemand=gas;
         double base=std::abs(speed)*finalDrive*9.54929658551372/tyreRadius;
         double roadRPM=base*ratios[gear];
         double rev=std::clamp(rpm,roadRPM,roadRPM*1.13);
@@ -51,12 +64,22 @@ struct Drive {
         int up=std::min(4,gear+1);
         plannedRPM=base*ratios[up];
         wheelN=forceAt(gear,rev,gas); nextN=forceAt(up,plannedRPM,gas);
-        if(manual||reverse||clutch>.2||shift>0||hand>0)return;
-        bool urgent=rev>6900||rev<1150;
-        if(!urgent && (dwell>0||lateralG>.45))return;
+        paddleLeft=std::max(0.,paddleLeft-.002);
+        if(paddleLeft>0||manual||reverse||clutch>.2||shift>0||hand>0)return;
+        bool protection=!lifted && rev>6900 && gas>.1 && !braking;
+        bool antiStall=rev<1100;
+        if(!antiStall && !protection && (cornerHold>0 || (dwell>0 && (!kick||braking))))return;
+        bool slowing=lifted || brakeHold>0 || gas<.06;
         int target=gear;
         double economy=mode==Mode::Normal?1950:mode==Mode::Sport?3100:4700;
-        bool attack=demand>.73||gas>.85;
+        bool attack=!slowing && (demand>.73||gas>.85);
+        if(slowing){
+            // Keep the lower gear above the idle clutch range without a coast/upshift loop.
+            double band=mode==Mode::Normal?1550:mode==Mode::Sport?2300:3250;
+            if(braking)band+=350;
+            if(gear==0 || rev>=band || base*ratios[gear-1]>5700)return;
+            target=gear-1;
+        }
         if(gear>0 && rev<(mode==Mode::Normal?1200:mode==Mode::Sport?1650:2100)){
             target=gear-1;
         }
@@ -69,9 +92,9 @@ struct Drive {
                 if(f>best && r>1650){best=f;target=i;}
             }
         }
-        if(gear<4 && target==gear && plannedRPM>1350){
+        if(!slowing && gear<4 && target==gear && plannedRPM>1350){
             bool stronger=nextN>wheelN*1.008 && rev>5000 && gas>.2;
-            bool cruise=!attack && gas>.04 && rev>economy+2600*demand &&
+            bool cruise=!attack && gas>.06 && longG>-.04 && rev>economy+2600*demand &&
                 plannedRPM>(mode==Mode::Normal?1450:mode==Mode::Sport?1900:2400) && nextN>0;
             if(stronger||rev>=6875||cruise)target=gear+1;
         }
@@ -79,13 +102,17 @@ struct Drive {
         shift=mode==Mode::Normal?(attack?.095:.14):mode==Mode::Sport?.085:.065;
         if(target<gear && blip)flare=shift;
         gear=target;
-        dwell=shift+(mode==Mode::Normal?.8:.48);
+        dwell=shift+(mode==Mode::Normal?1.45:mode==Mode::Sport?1.:.72);
     }
     bool change(int delta,double speed){
         if(!canChange(delta,speed))return false;
         int next=(reverse?-1:gear)+delta;
         reverse=next<0;gear=std::max(0,next);shift=.14;
-        if(delta<0 && blip && !reverse)flare=shift;
+        if(!manual){
+            paddleLeft=std::clamp(paddleSeconds,1.,10.);
+            clutch=0;
+        }
+        if(delta<0 && (blip||paddleLeft>0) && !reverse)flare=shift;
         return true;
     }
     double shift = 0, rpm = 900;
@@ -129,7 +156,7 @@ struct Drive {
         if(player && layout==Layout::all){
             double freeRev=std::max(900.,engine*9.5493);
             freeRev+=h*((flare>0 && freeRev<road?1.:shift?0.:gas)*8500-1600);
-            if(match && shift)freeRev+=std::clamp(road-freeRev,-18000*h,18000*h);
+            if((match||paddleLeft>0) && shift)freeRev+=std::clamp(road-freeRev,-18000*h,18000*h);
             rpm=std::lerp(rpm,std::clamp(freeRev,900.,7100.),shift?1.:clutch);
             engine=rpm/9.5493;
         }
@@ -138,6 +165,8 @@ struct Drive {
             gas * kw * 9549.29658551372 / rpm - (1 - gas) * 25 * std::clamp((road - 900) / 800, 0., 1.);
         if (shift || rpm > 7000)
             crank = 0;
+        // An automatic clutch opens with a locked driven rear axle.
+        if(player && hand>0 && autoClutch && layout==Layout::all)crank=0;
         crank*=1-clutch;
         auto output=distribute(crank * ratio * (crank >= 0 ? .94 : 1.), w);
         if(player && layout==Layout::all){shaftNm=output;load=crank/220;}
@@ -160,7 +189,7 @@ struct Drive {
         if (rev >= 7000)
             gas = 0;
         double crank = gas * power * 1000 / std::max(50., engine) - (1 - gas) * 25;
-        if(player && shift && match){
+        if(player && shift && (match||paddleLeft>0)){
             double desired=std::max(900.,half*(spin[l]+spin[r])*9.54929658551372);
             crank+=std::clamp((desired-rev)*.12,-135.,100.);
         }
@@ -170,6 +199,7 @@ struct Drive {
                                                                                 : t * t * (3 - 2 * t);
         if(player){
             if(!autoClutch && !shift)engage=1;
+            if(autoClutch && layout==Layout::rear && hand>0)engage=0;
             engage*=1-clutch;
             load=crank/220;
         }
