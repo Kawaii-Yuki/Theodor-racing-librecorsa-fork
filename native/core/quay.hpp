@@ -22,6 +22,16 @@ struct Quay {
         }
         return best;
     }
+    static bool outside(const Vehicle& c){
+        // Check the centre and both shoulders of every tread against the rendered road bands.
+        for(int i=0;i<4;i++){
+            V centre=c.p+c.q.rot({i%2?-.8:.8,0,i<2?1.3:-1.3});
+            V shoulder=c.q.rot({std::cos(c.heading[i]),0,-std::sin(c.heading[i])})*.12;
+            for(auto p:{centre,centre+shoulder,centre-shoulder})
+                if(std::abs(sample(p).offset)<=Circuit::width)return false;
+        }
+        return true;
+    }
     static double mu(double d){
         d=std::abs(d);
         return d<=9?1:d<10?.84:d<12?.68:d<14?.49:.56;

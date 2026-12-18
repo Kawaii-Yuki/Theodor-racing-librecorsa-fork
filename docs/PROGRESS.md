@@ -134,3 +134,6 @@ See docs/ALPHA.md and docs/ALPHA_TESTS.md for feature limits, commands, timings,
 
 ## Document P0 recovery regression and rendered endurance results
 2026-12-18. docs/P0_POSITION.md records A/B replay, isolation modes, full timeline schema, timing and limitations. Packaged D3D12 FF, FR, AWD 186s each, two valid laps per layout and zero resets, backward jumps or clock drops. 320 FPS capped D3D12 replay dispatched only the requested keyboard and pad resets. Physical hardware not exercised. Next check manual use with the affected player. Local CI only, existing review and deploy branch exclusions retained.
+
+## Refine launch controls, shift planning, tyre limits and synthesis
+2026-12-18. Kept 16 physics steps per control tick. New player policy uses slip speed at launch, independent steering rates and driven-axle traction limits. Added wheel-force comparisons, assisted/manual shift options, tyre footprint track limits, bisected gates and separate combustion and tread sources. Release and Debug CTest both passed 14/14 including refinement. response captures the two-direction launch comparison.

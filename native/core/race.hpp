@@ -72,17 +72,24 @@ struct Circuit {
         }
         return std::sqrt(nearest);
     }
-    void update(V before, V after, double dt) {
+    static V at(int i){return gates[(i+9)%9];}
+    static V tangent(int i){return (at(i+1)-at(i)).unit();}
+    static V gateNormal(int i){return (tangent(i-1)+tangent(i)).unit();}
+    static double gateSpan(int i){return width/gateNormal(i).dot(tangent(i));}
+    bool off=false;
+    void update(V before, V after, double dt,std::optional<bool> allOutside={}) {
         before.y = after.y = 0;
         elapsed += dt;
-        if (distance(after) > width)
+        off=allOutside.value_or(distance(after)>width);
+        if (off)
             invalid = true;
-        V gate = gates[next], dir = (gate - gates[(next + gates.size() - 1) % gates.size()]).unit();
+        V gate = gates[next], dir = gateNormal(next);
         double a = (before - gate).dot(dir), b = (after - gate).dot(dir);
         if (a >= 0 || b < 0)
             return;
         V cross = before + (after - before) * (-a / (b - a)) - gate;
-        if (cross.dot(cross) > width * width)
+        double span=gateSpan(next)+(allOutside.has_value()?1.65:0.);
+        if (cross.dot(cross) > span * span)
             return;
         if(next%3==0){lastSector=elapsed-sectorStart;sectorStart=next?elapsed:0;}
         if (!next) {

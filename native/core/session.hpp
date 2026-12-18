@@ -41,6 +41,10 @@ struct Session {
     }
     void step(Pedals raw, Device device) {
         filtered = controls.process(raw,device,car);
+        if(car.drive.player){
+            auto local=Q{car.q.v * -1,car.q.w};
+            car.drive.plan(local.rot(car.v).z,filtered.throttle,local.rot(car.specific).x/9.81);
+        }
         if(roadStep)roadStep(car,false,impact);
         car.tick(filtered, Plane{});
         V integrated=car.p;
