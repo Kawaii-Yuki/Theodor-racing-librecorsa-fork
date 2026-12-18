@@ -17,3 +17,6 @@ add_test(NAME scenarios COMMAND trial "${CMAKE_CURRENT_BINARY_DIR}/full.csv" --s
 add_executable(steering tests/steering.cpp)
 target_compile_features(steering PRIVATE cxx_std_20)
 add_test(NAME steering COMMAND steering "${CMAKE_CURRENT_BINARY_DIR}/steer.txt")
+add_executable(session tests/session.cpp)
+target_compile_features(session PRIVATE cxx_std_20)
+add_test(NAME session COMMAND session)

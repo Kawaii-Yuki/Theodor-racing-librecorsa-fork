@@ -12,7 +12,8 @@ struct Vehicle {
  Drive drive{};
  Wheels spin{},hub{hubRest,hubRest,hubRest,hubRest},vertical{},load{};
  std::array<Tyre,4> tyres{};
- bool magic=true,rough=false;
+ bool magic=true,rough=false,thermal=false;
+ Wheels temperature{25,25,25,25},wear{};
  double command{},steerRate{};
  double rack{},ffb{},dragArea=0,liftArea=0;
  explicit Vehicle(double speed=0){v.z=speed;spin.fill(speed/(radius-(radius-hubRest)/3));}
@@ -51,7 +52,13 @@ struct Vehicle {
        V speed=v+q.rot(omega).cross(foot);
        double psi=(front?steerRate:0)+(own-rubber.twist.prev)/dt+q.rot(omega).dot(hit->n);
        double lean=-sign*lut(camber,d*100+8)+std::asin(std::clamp(up.dot(side),-1.,1.));
-       auto g=rubber.solve(dt,f.dot(speed),side.dot(speed),spin[i],rolling,n,depth,lean,psi,magic,1);
+       double grip=thermal?std::clamp(1-.002*std::abs(temperature[i]-70)-.2*wear[i],.6,1.):1;
+       auto g=rubber.solve(dt,f.dot(speed),side.dot(speed),spin[i],rolling,n,depth,lean,psi,magic,grip);
+       if(thermal){
+         double slipPower=std::abs(g.x*(spin[i]*rolling-f.dot(speed)))+std::abs(g.y*side.dot(speed));
+         temperature[i]+=dt*(.45*slipPower-(12+std::abs(rubber.vx))*(temperature[i]-25))/4500;
+         wear[i]=std::min(1.,wear[i]+dt*slipPower/5e7);
+       }
        fx=g.x;
        tire=f*fx+side*g.y+hit->n*n;
        moment=moment+hit->n*g.mz;

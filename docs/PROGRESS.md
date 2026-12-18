@@ -68,3 +68,6 @@ native/core/{vehicle,tyre,drive}.hpp and tests/trial.cpp. Dry MF, implicit slips
 
 ## 2026-12-18 M3 add UE5 sandbox host and procedural geometry
 unreal/ game and editor targets, runtime plugin, generated blocks, camera and keyboard, analytic plane authority. PowerShell JSON parse and include path resolution only. UE version unspecified. No SDK/UHT, build, play or packaging validation. Next independent input and local measurements.
+
+## 2026-12-18 M4 input telemetry and bounded torque preview
+session.hpp, vehicle.hpp, tests/session.cpp, CMake and TAWMode. Keyboard slew, pad dead zone, wheel Blueprint injection with timeout, 512 samples, synthetic heat/wear and aero for game brush mode only. No change to full MF test. No actuator connection. session.exe exit 0 frame invariance, input limits, thermal, ring, pause. 2000 batches local Release 4ms simulated median .008 ms p99 .0115 ms, no rendering. UE/hardware untested.

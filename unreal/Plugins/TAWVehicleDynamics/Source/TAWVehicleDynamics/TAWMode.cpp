@@ -46,6 +46,10 @@ ATAWCar::ATAWCar(){
  Cam->SetupAttachment(RootComponent);
  Cam->SetRelativeLocationAndRotation(FVector(-630,0,260),FRotator(-14,0,0));
 }
+void ATAWCar::SupplyWheel(float Throttle,float Brake,float Steering){
+ Wheel={Throttle,Brake,Steering};
+ WheelTime=GetWorld()->GetTimeSeconds();
+}
 void ATAWCar::Tick(float Seconds){
  Super::Tick(Seconds);
  auto* PC=Cast<APlayerController>(GetController());
@@ -56,7 +60,12 @@ void ATAWCar::Tick(float Seconds){
  }
  taw::Pedals U{double(PC->IsInputKeyDown(EKeys::W)),double(PC->IsInputKeyDown(EKeys::S)),
   double(PC->IsInputKeyDown(EKeys::D))-double(PC->IsInputKeyDown(EKeys::A))};
- Clock.frame(Seconds,[&]{Sim.tick(U,taw::Plane{});});
+ taw::Pedals Pad{PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis),
+  PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis),PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX)};
+ if(GetWorld()->GetTimeSeconds()-WheelTime<.1) Session.frame(Seconds,Wheel,taw::Device::wheel);
+ else if(Pad.throttle>.02||Pad.brake>.02||FMath::Abs(Pad.steer)>.08)Session.frame(Seconds,Pad,taw::Device::pad);
+ else Session.frame(Seconds,U,taw::Device::keyboard);
+ auto& Sim=Session.car;
  auto P=Sim.p.ue()*100;auto Q=Sim.q.ue();
  SetActorLocationAndRotation(FVector(P.x,P.y,P.z),FQuat(Q.v.x,Q.v.y,Q.v.z,Q.w));
 }

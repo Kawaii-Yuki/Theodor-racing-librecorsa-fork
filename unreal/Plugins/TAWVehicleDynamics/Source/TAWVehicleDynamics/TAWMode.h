@@ -2,7 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/Pawn.h"
-#include "vehicle.hpp"
+#include "session.hpp"
 #include "TAWMode.generated.h"
 UCLASS()
 class TAWVEHICLEDYNAMICS_API ATAWMode : public AGameModeBase {
@@ -17,6 +17,11 @@ class TAWVEHICLEDYNAMICS_API ATAWCar : public APawn {
 public:
  ATAWCar();
  virtual void Tick(float Seconds) override;
- taw::Vehicle Sim;
- taw::Clock Clock;
+ taw::Session Session;
+ taw::Pedals Wheel{};
+ double WheelTime=-1;
+ UFUNCTION(BlueprintCallable, Category="TAW")
+ void SupplyWheel(float Throttle,float Brake,float Steering);
+ UFUNCTION(BlueprintPure, Category="TAW")
+ float PreviewTorque() const {return float(Session.ffb);}
 };
