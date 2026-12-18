@@ -14,6 +14,8 @@ struct Vehicle {
     };
     std::array<Axle,2> axle{};
     Wheels travel{}, ratio{}, alpha{}, heading{};
+    double bodyWidth=1.76;
+    Wheels surface{1,1,1,1};
     V specific{};
     V p{0, .48, 0}, v{}, omega{};
     Q q{};
@@ -104,7 +106,7 @@ struct Vehicle {
                     thermal ? std::clamp(1 - .002 * std::abs(temperature[i] - 70) - .2 * wear[i], .6, 1.)
                             : 1 - .06 * wear[i] - .5 * std::pow(std::max(0., wear[i] - .5), 2);
                 auto g = rubber.solve(dt, f.dot(speed), lateral + sign*a.camber*.12*std::abs(longitudinal), spin[i], rolling, n, depth,
-                                      lean, psi, magic, grip);
+                                      lean, psi, magic, grip*surface[i]);
                 slipPower[i] =
                     std::abs(g.x * (spin[i] * rolling - f.dot(speed))) + std::abs(g.y * side.dot(speed));
                 if (thermal) {
@@ -141,6 +143,8 @@ struct Vehicle {
             if (!coupled)
                 spin[i] = Drive::brake(spin[i] + (torques[i] - fx * rolling - roll) * dt / 1.3, demand,
                                        front, dt);
+            if(!coupled && !front && drive.hand>0)
+                spin[i]=std::copysign(std::max(0.,std::abs(spin[i])-1900*drive.hand*dt/1.3),spin[i]);
             rubber.lastRadius += .25 * std::min(.0045, 8.6e-6 * std::abs(prior[i]));
             V left = q.rot({1, 0, 0});
             double shaft = std::abs(drive.shaftNm[i]);
@@ -159,7 +163,7 @@ struct Vehicle {
         // Project the coupled speed increment onto the crank inertia under lock.
         if (coupled)
             drive.coupled(spin, tireTorque, rollingLoss, u, dt);
-        else if (!drive.shift && drive.rpm > 2200) {
+        else if (!drive.shift && drive.rpm > 2200 && drive.clutch==0) {
             auto weights = drive.distribute(1, {});
             double ds = 0, norm = 0;
             for (int i = 0; i < 4; i++) {

@@ -45,6 +45,7 @@ struct Setup {
                 values[i+6]*std::numbers::pi/180,values[i+8]*std::numbers::pi/180};
         s.car.drive.preload=values[10];
         s.car.drive.lockScale=values[11];
+        s.car.bodyWidth=bodyWidth;
         s.car.drive.layout = drive;
         s.car.liftArea = wing;
         s.car.dragArea = .64 * (bodyWidth / 1.76) + .18 * wing * wing;
@@ -59,6 +60,8 @@ struct Circuit {
     int next = 1, laps = 0;
     double elapsed = 0, best = 0, last = 0;
     bool invalid = false;
+    double sectorStart=0, lastSector=0;
+    int sector()const{return next==0?3:(next-1)/3+1;}
     static double distance(V p) {
         p.y = 0;
         double nearest = 1e20;
@@ -81,6 +84,7 @@ struct Circuit {
         V cross = before + (after - before) * (-a / (b - a)) - gate;
         if (cross.dot(cross) > width * width)
             return;
+        if(next%3==0){lastSector=elapsed-sectorStart;sectorStart=next?elapsed:0;}
         if (!next) {
             if (!invalid) {
                 ++laps;

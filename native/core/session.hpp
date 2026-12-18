@@ -10,6 +10,8 @@ struct Sample {
 };
 struct Session {
     Vehicle car;
+    void (*roadStep)(Vehicle&,bool,double&)=nullptr;
+    double impact=0;
     V previousPosition{0, .48, 0};
     Q previousRotation{};
     V renderPosition() const {
@@ -38,7 +40,9 @@ struct Session {
     }
     void step(Pedals raw, Device device) {
         filtered = controls.process(raw,device,car);
+        if(roadStep)roadStep(car,false,impact);
         car.tick(filtered, Plane{});
+        if(roadStep)roadStep(car,true,impact);
         // Preview only. Sign follows the reference subframe API.
         ffb = approach(ffb, limited(-car.ffb, -1, 1), 12);
         log[ticks % log.size()] = {ticks + 1, car.p,    car.v,           car.drive.rpm, ffb,

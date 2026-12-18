@@ -119,3 +119,6 @@ Controls now process each 2 ms command independently of the 16 physical substeps
 
 ## 2026-12-18 Package Sport garage profiles and live wheel telemetry
 See HANDLING.md for settings, quantitative trade-offs and limitations. Win64 Development UAT succeeded and 41 output hashes matched. Updated offline candidate inventory passed. UE TAW.Simulation.Core succeeded under NullRHI. Packaged Sport run exited 0 at 7999.74 steps/s and p99 0.549 ms with no clock drops. No rendered HUD or device verification while another game was active. Next evaluate human keyboard path correction, brake modulation and physical device binding.
+
+## Alpha driveline, course guidance and procedural audio
+Player mode adds rear 1900 Nm handbrake per wheel, manual shifts, reverse and clutch. Quay supplies shared miter geometry, tyre surfaces and planar wall response. Guide samples 216 points with bounded smoothing and cyclic speed sweeps. Added procedural PCM mixer and native alpha test. Refined Debug and Release each 12/12. FF/FR/AWD handbrake, downshift, reverse, path, sector and sound tests passed. No change to reference tolerances.
