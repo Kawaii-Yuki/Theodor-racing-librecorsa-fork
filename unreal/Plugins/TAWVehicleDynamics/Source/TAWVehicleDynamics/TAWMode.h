@@ -18,15 +18,19 @@ class TAWVEHICLEDYNAMICS_API ATAWCar : public APawn {
 public:
  ATAWCar();
  virtual void Tick(float Seconds) override;
+ UPROPERTY(Transient)
+ TObjectPtr<class UProceduralMeshComponent> BodyMesh;
+ UPROPERTY(Transient)
+ TArray<TObjectPtr<class UProceduralMeshComponent>> Wheels;
  taw::Session Session;
  taw::Circuit Course;
  taw::Setup Tuning;
  int32 Field=0;
  bool Garage=true;
- UPROPERTY(Transient)
- TObjectPtr<class UProceduralMeshComponent> BodyMesh;
- UPROPERTY(Transient)
- TArray<TObjectPtr<class UProceduralMeshComponent>> Wheels;
+ bool Benchmark=false;
+ double Started=0,Previous=0;
+ FString Samples;
+
  UFUNCTION(BlueprintPure, Category="TAW")
  void ReadTelemetry(float& SpeedMS,float& EngineRPM,float& PreviewFFB,TArray<float>& NormalLoads,TArray<float>& TreadC) const;
  taw::Pedals Wheel{};

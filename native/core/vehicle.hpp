@@ -28,12 +28,14 @@ struct Vehicle {
     double rack{}, ffb{}, dragArea = 1, liftArea = 2;
     // Outer controls remain at 500 Hz. Keep original integration available for regression.
     enum class Integration : int { Original = 4, Refined = 16 };
+    unsigned long long substeps{};
     Integration integration = Integration::Original;
     explicit Vehicle(double speed = 0, Integration mode = Integration::Original) : integration(mode) {
         v.z = speed;
         spin.fill(speed / (radius - (radius - hubRest) / 3));
     }
     template <class Ground> void sub(double dt, Pedals u, const Ground &road) {
+        ++substeps;
         Wheels tireTorque{}, rollingLoss{}, angles{};
         bool coupled = drive.layout != Layout::all;
         auto prior = spin;

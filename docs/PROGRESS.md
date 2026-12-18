@@ -106,3 +106,7 @@ CMake, core/{tyre,vehicle}.hpp and native/tests. feedback.exe captured 5200 subs
 
 ## 2026-12-18 Reproduce original and refined tests and document Windows UE build
 native/tools/verify-matrix.ps1, README, docs/M2.5_STABILITY.md, UE5_WINDOWS.md and DECISIONS.md. Fresh Release/Debug matrices completed. 4-step original fails full_parity in both. Separate 16-step runs pass 10/10 in both. Script correctly returned an overall failure. Local 20-path source inventory checked. UE installation, build and wheel hardware not run. Next verify remote branch and Actions after approved private push. No main or deployment changes.
+
+## 2026-12-18 Build UE 5.9 editor and instrument refined gameplay
+Started at origin/ue5-mit-dev d55a870. Win64 Development TAWSandboxEditor succeeded with UE 5.9.0 CL 61469031, VS Community 18, toolset family 14.50.35717 (compiler 19.50.35741) and SDK 10.0.26100.0. Quote dotted version flags in PowerShell. Fixed generated C4309 by placing reflected components before large inline session history. Updated include order. Empty Content directory retained for directory watcher.
+Refined Release and Debug CTest each passed 10/10 after rebuilding. Original 4-substep profile remains separate. Game now selects 16 substeps per 2 ms after garage start. Count actual sub() calls. Optional -TAWBenchmark uses circuit feedback driving and records elapsed frame and simulation times for 35 seconds. Editor automation and packaging results pending.

@@ -1,6 +1,8 @@
 #include "TAWMode.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
+#include "Misc/FileHelper.h"
+#include "Misc/CommandLine.h"
 #include "Engine/DirectionalLight.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
@@ -72,6 +74,28 @@ void ATAWCar::SupplyWheel(float Throttle,float Brake,float Steering){
  Wheel={Throttle,Brake,Steering};
  WheelTime=GetWorld()->GetTimeSeconds();
 }
+static taw::Pedals Driver(const taw::Vehicle& car,const taw::Circuit& track){
+ using namespace taw;
+ V p = car.p;
+ p.y = 0;
+ V goal = track.gates[track.next], next = track.gates[(track.next + 1) % track.gates.size()];
+ V prev = track.gates[(track.next + track.gates.size() - 1) % track.gates.size()];
+ V direction = (goal - prev).unit();
+ double remaining = (goal - p).dot(direction);
+ constexpr double look = 9;
+ V target = remaining < look ? goal + (next - goal).unit() * (look - remaining)
+                             : goal - direction * (remaining - look);
+ V d = target - p, forward = car.q.rot({0, 0, 1});
+ double curvature = 2 * forward.cross(d).y / std::max(1., d.dot(d));
+ double speed = std::sqrt(car.v.dot(car.v));
+ double demand = std::clamp((remaining - 12) * .25, 0., 7.) + 6;
+ double steer = std::clamp(-std::atan(2.6 * curvature) / .48869219, -1., 1.);
+ Pedals controls{std::clamp(.1 + .25 * (demand - speed), 0., 1.),
+                 std::clamp(.3 * (speed - demand), 0., 1.), steer};
+
+ return controls;
+}
+
 void ATAWCar::Tick(float Seconds){
  Super::Tick(Seconds);
  auto* PC=Cast<APlayerController>(GetController());
@@ -92,8 +116,9 @@ void ATAWCar::Tick(float Seconds){
    if(PC->WasInputKeyJustPressed(EKeys::Right))Tuning.change(Field,1);
    BodyMesh->SetRelativeScale3D(FVector(1,Tuning.bodyWidth/1.76,1));
    SetActorLocationAndRotation(FVector(0,0,48),FRotator::ZeroRotator);
-   if(!PC->WasInputKeyJustPressed(EKeys::Enter)){Session.ffb=0;return;}
-   Session=taw::Session{};Tuning.apply(Session);Course={};Garage=false;
+   Benchmark=FParse::Param(FCommandLine::Get(),TEXT("TAWBenchmark"));
+   if(!Benchmark&&!PC->WasInputKeyJustPressed(EKeys::Enter)){Session.ffb=0;return;}
+   Session=taw::Session{};Tuning.apply(Session);Session.car.integration=taw::Vehicle::Integration::Refined;Course={};Garage=false;
  }
  if(PC->WasInputKeyJustPressed(EKeys::P))Session.paused=!Session.paused;
  taw::Pedals U{double(PC->IsInputKeyDown(EKeys::W)),double(PC->IsInputKeyDown(EKeys::S)),
@@ -102,9 +127,28 @@ void ATAWCar::Tick(float Seconds){
   PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis),PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX)};
  auto Old=Session.car.p;
  auto Steps=Session.ticks;
- if(GetWorld()->GetTimeSeconds()-WheelTime<.1) Session.frame(Seconds,Wheel,taw::Device::wheel);
+ const auto Count=Session.car.substeps;
+ const double Start=FPlatformTime::Seconds();
+ if(Benchmark) Session.frame(Seconds,Driver(Session.car,Course),taw::Device::wheel);
+ else if(GetWorld()->GetTimeSeconds()-WheelTime<.1) Session.frame(Seconds,Wheel,taw::Device::wheel);
  else if(Pad.throttle>.02||Pad.brake>.02||FMath::Abs(Pad.steer)>.08)Session.frame(Seconds,Pad,taw::Device::pad);
  else Session.frame(Seconds,U,taw::Device::keyboard);
+ if(Benchmark){
+   const double Cost=FPlatformTime::Seconds()-Start;
+   if(!Started){
+     Started=Previous=Start;
+     Samples=TEXT("wall,frame_ms,dt,physics_ms,steps,dropped_s,speed_ms,gate\n");
+   }
+   Samples+=FString::Printf(TEXT("%.8f,%.6f,%.9f,%.6f,%llu,%.8f,%.4f,%d\n"),
+     Start-Started,(Start-Previous)*1000,double(Seconds),Cost*1000,Session.car.substeps-Count,
+     Session.clock.dropped,std::sqrt(Session.car.v.dot(Session.car.v)),int(Course.next));
+   Previous=Start;
+   if(Start-Started>=35){
+     const FString Path=FPaths::ProjectSavedDir()/TEXT("TAWBenchmark.csv");
+     if(!FFileHelper::SaveStringToFile(Samples,*Path)) UE_LOG(LogTemp,Error,TEXT("Benchmark write failed"));
+     FPlatformMisc::RequestExit(false);
+   }
+ }
  auto& Sim=Session.car;
  for(auto Step=Steps;Step<Session.ticks;++Step){
    const auto Current=Session.log[Step%Session.log.size()].position;
@@ -150,7 +194,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTAWSessionTest,"TAW.Simulation.Core",
  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FTAWSessionTest::RunTest(const FString& Parameters){
  taw::Session S;
+ S.car.integration=taw::Vehicle::Integration::Refined;
  for(int i=0;i<250;++i)S.frame(.004,{1,0,0},taw::Device::keyboard);
+ TestTrue(TEXT("8000 integration steps"),S.car.substeps==8000);
  TestTrue(TEXT("500 outer ticks"),S.ticks==500);
  TestTrue(TEXT("Positive forward displacement"),S.car.p.ue().x>0);
  TestTrue(TEXT("Finite steering preview"),std::abs(S.ffb)<=1);
