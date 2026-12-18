@@ -74,3 +74,6 @@ session.hpp, vehicle.hpp, tests/session.cpp, CMake and TAWMode. Keyboard slew, p
 
 ## 2026-12-18 M5 add North Quay time trial and garage
 race.hpp, tests/race.cpp, CMake, TAWMode. Original loop, directed gates, invalid laps, best time and setup controls. race.exe exit 0 reverse, shortcut, two valid laps, drive/body/wing bounds. Generated visual edges have no collision. UE HUD and driving unverified. Next package scope.
+
+## 2026-12-18 M6 verify local source inventory only
+native/tools/{audit.mjs,check-source.ps1}, docs/LICENSE_AUDIT.md. git archive attempted lazy fetch from sparse repo, blocked. Replaced by offline 20-path zip round trip. Same SHA256 inventory after extract, 6 negative path tests, release false. UAT, cook and executable checks unavailable. Return to M2.5.
