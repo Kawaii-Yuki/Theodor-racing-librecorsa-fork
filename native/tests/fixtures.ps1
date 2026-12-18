@@ -13,3 +13,5 @@ Write-TrialFixture native/tests/full.mjs --trace steer.txt 8000
 Write-TrialFixture native/tests/full.mjs --finite-shape finite.csv 1000
 Write-TrialFixture native/tests/full.mjs --settle settle.txt 10400
 Write-TrialFixture native/tests/full.mjs --isolated isolated.txt 8000
+Write-TrialFixture native/tests/full.mjs --feedback feedback.txt 5200
+Write-TrialFixture native/tests/full.mjs --resolution=16 res16.csv 1000

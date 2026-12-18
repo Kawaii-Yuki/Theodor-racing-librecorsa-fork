@@ -7,6 +7,14 @@ const car='f12026-car/';
 const allowed=new Set(('lut tyre-pressure ac-tyre suspension-kinematics brake-physics aero-wake track-evolution wet-tyres sim-realism track-surfaces auto-gearbox road-texture').split(' ')
   .concat('VehiclePhysics F12026CarConfig TrackColliderQuery ContactPatch steering-torque brush-tyre settle-memo'.split(' ').map(x=>car+x)));
 const hash=x=>createHash('sha256').update(x).digest('hex');
+const feedback=process.argv.includes('--feedback');
+const channels=[];
+if(feedback)globalThis.capture=(sim)=>channels.push(sim.wheels.flatMap(w=>[
+ w.vx,w.vy,w.fz,w.rollingRadius,w.slipVelX,w.slipRatio,w.tanSlipAngle,w.combinedSlip,w.fx,w.fy,
+ w.mz,w.mzTwist,w.twistRad,w.omega,w.driveTorqueNm,w.brakeTorqueNm,sim.telemetry.ffbTorqueNorm
+]));
+const resolution=Number(process.argv.find(a=>a.startsWith('--resolution='))?.split('=')[1]??4);
+if(![4,8,16,32].includes(resolution))throw Error('unsupported refinement');
 const finiteTrace=process.argv.includes('--finite-trace');
 const settling=process.argv.includes('--settle')||finiteTrace;
 const tracing=process.argv.includes("--trace")||settling; const trace=[]; if(tracing)globalThis.record=(...args)=>trace.push(args.flat());
@@ -32,6 +40,7 @@ registerHooks({
      fx,fy,fz,w.mz,w.mzTwist,w.mx,w.gyroSteerNm,tyreKingpinNm,
      ...[_n,_fw,_lw].map(axis=>[_ex.dot(axis),_ey.dot(axis),_ez.dot(axis)]),w.deflection,w.combinedSlip,w.omega,w.hubY,w.camberLeftRad,w.audit);
      ffbMz += tyreKingpinNm`);
+   if(feedback&&url.endsWith('/VehiclePhysics.ts'))source=source.replace('this.applyWallContacts();','globalThis.capture(this);this.applyWallContacts();');
    if(process.argv.includes('--initial')&&url.endsWith('/VehiclePhysics.ts'))source=source.replace('this.applyWallContacts();',`
      if((this.auditCounter=(this.auditCounter??0)+1)<=3)console.error(JSON.stringify([this.position.toArray(),this.velocity.toArray(),this.angularVelocity.toArray(),this.wheels.map(w=>[w.omega,w.hubVy,w.fx,w.fy,w.mzTwist,w.steerRad,w.compression,w.vx,w.fz])]));
      this.applyWallContacts();`);
@@ -80,7 +89,10 @@ for(let i=0;i<1000;i++){
  rows.push(row);
 }
 if(hash(JSON.stringify(rows))!=="70cc2ae2bfba5a39095b06f19cf3c73ea2e346267c0d532c448cd0ff08fa86e2") throw Error("full trace divergence");
-if(process.argv.includes('--isolated')){
+if(feedback){
+ if(channels.length!==5200||channels.some(row=>row.length!==68||!row.every(Number.isFinite)))throw Error('bad feedback trace');
+ console.log(channels.map(row=>row.join(' ')).join('\n'));
+}else if(process.argv.includes('--isolated')){
  const {createTyreRuntime,combinedSlipForces}=await import('../../src/lib/sim/f12026-car/VehiclePhysics');
  for(const level of [1,.8]){
    const t=structuredClone(tyre);
@@ -102,11 +114,17 @@ if(process.argv.includes('--isolated')){
 }else if(settling&&!finiteTrace){
  if(trace.length!==10400)throw Error('unexpected settle length');
  console.log(trace.map(r=>r.join(' ')).join('\n'));
-}else if(finiteTrace||process.argv.includes('--finite-shape')){
+}else if(resolution!==4||finiteTrace||process.argv.includes('--finite-shape')){
  trace.length=0;
  // Additional conditioning control only. Original trial and its digest above remain mandatory.
  const alternate=structuredClone(config);
- alternate.tyreCompounds.soft.modelData.falloff_level=.8;
+ if(resolution===4)alternate.tyreCompounds.soft.modelData.falloff_level=.8;
+ else {
+   // Separate process, only after the unmodified 4-step run has passed its original digest.
+   // TS declares this member readonly. This experiment varies only its runtime value.
+   if(process.argv.length!==3||VehiclePhysics.SUBSTEPS!==4)throw Error('resolution needs a separate invocation');
+   VehiclePhysics.SUBSTEPS=resolution;
+ }
  const control=new VehiclePhysics({config:alternate,ground});
  control.reset(0,0,0,10);
  const result=[];
@@ -116,7 +134,12 @@ if(process.argv.includes('--isolated')){
    if(!control.stateIsSane()||!row.every(Number.isFinite))throw Error('control');
    result.push(row);
  }
- if(hash(JSON.stringify(result))!=='41c3874aa9a1b620c0bf871bbb091fbc86731207b730843b0036b94cb7fa024e')throw Error("control trace divergence");
+ const refinementHashes={
+  8:'bec075d64afa6e33beb554e2f9891e5fc5bec3b707bf2bd40ff9d5c63979483e',
+  16:'03642848ba924a353985b029b7e209e8c5d3f9a34172d25d7379634df703e812',
+  32:'ef219c4f4777712304d5957592a7fb0e143ae3508d7035a21aaff1a0fb7eee83'};
+ if(resolution!==4){if(hash(JSON.stringify(result))!==refinementHashes[resolution])throw Error('resolution digest mismatch');}
+ else if(hash(JSON.stringify(result))!=='41c3874aa9a1b620c0bf871bbb091fbc86731207b730843b0036b94cb7fa024e')throw Error("control trace divergence");
  if(finiteTrace)console.log(trace.map(r=>r.join(' ')).join('\n'));
  else console.log(result.map(row=>row.join(',')).join('\n'));
 }else if(process.argv.includes('--sensitivity')){

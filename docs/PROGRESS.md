@@ -100,3 +100,6 @@ native/tests/{full.mjs,fixtures.ps1,isolated.cpp}, CMake, docs/M2.5_DIAGNOSTICS.
 
 ## 2026-12-18 Guard ue5-mit-dev against external review
 Remote private fork metadata: Actions enabled, no registered workflows, no webhooks or open PR from dev, no previous dev runs. Guard Claude push and job on this branch, retain skip ci and verify remote after a single fast forward. Deployment YAML scoped to main/master. Pre-work snapshot local-snapshot-dfc122f.
+
+## 2026-12-18 M2.5 isolate feedback instability and add independently pinned refinement
+CMake, core/{tyre,vehicle}.hpp and native/tests. feedback.exe captured 5200 substeps x four corners x 17 TS/C++ channels. Tangent predicted and measured spectral radius 12.245 at 0.5 ms. Native integration enum retains original by default. Independent 16-step matched run changes TS runtime SUBSTEPS only after verifying baseline. No threshold changes. Both Debug and Release CTest original 9/10 (full_parity still fails), refined 10/10 (refined_parity replaces full_parity only in separate profile). Refined max spin 0.0108102 rad/s and FFB .030135. No claim of compatibility with original 4-step trajectory. Next document reproduction and UE prerequisites.

@@ -26,7 +26,10 @@ struct Vehicle {
     double settleSum{};
     int settleSamples{};
     double rack{}, ffb{}, dragArea = 1, liftArea = 2;
-    explicit Vehicle(double speed = 0) {
+    // Outer controls remain at 500 Hz. Keep original integration available for regression.
+    enum class Integration : int { Original = 4, Refined = 16 };
+    Integration integration = Integration::Original;
+    explicit Vehicle(double speed = 0, Integration mode = Integration::Original) : integration(mode) {
         v.z = speed;
         spin.fill(speed / (radius - (radius - hubRest) / 3));
     }
@@ -162,18 +165,20 @@ struct Vehicle {
         omega = omega + V{t.x / 1600, t.y / 1800, t.z / 520} * dt;
         q = q.integrate(omega, dt);
     }
-    template <class Observe> void settle(double speed, Observe observe) {
+    template <class Observe> void settle(double speed, Observe observe, int count) {
+        if (count < 1 || count > 128)
+            return;
         rough = true;
         settleSum = 0;
         settleSamples = 0;
-        for (int j = 0; j < 1200; j++) {
+        for (int j = 0; j < 300 * count; j++) {
             V z = q.rot({0, 0, 1});
             v.x = speed * z.x;
             v.z = speed * z.z;
             for (int i = 0; i < 4; i++)
                 spin[i] = (j ? std::max(0., tyres[i].vx) : speed) / rollingR[i];
             drive.engine = 0;
-            sub(.0005, {}, Plane{});
+            sub(.002 / count, {}, Plane{});
             settleSum += std::clamp(rack / 600., -1., 1.);
             ++settleSamples;
             observe(j, *this);
@@ -191,8 +196,12 @@ struct Vehicle {
             spin[i] = speed / rollingR[i];
         }
     }
-    void settle(double speed) {
-        settle(speed, [](int, const Vehicle &) {});
+    template <class Observe> void settle(double speed, Observe observe) {
+        settle(speed, observe, int(integration));
+    }
+    void settle(double speed) { settle(speed, int(integration)); }
+    void settle(double speed, int count) {
+        settle(speed, [](int, const Vehicle &) {}, count);
     }
     void updateWear() {
         if (!thermal)
@@ -200,7 +209,14 @@ struct Vehicle {
                 wear[i] = std::min(1., wear[i] + .002 * (slipPower[i] * 1.4e-8 +
                                                          load[i] * std::abs(tyres[i].vx) * 2.5e-10));
     }
-    template <class Ground> void tick(Pedals input, const Ground &ground, int count = 4) {
+    template <class Ground> void tick(Pedals input, const Ground &ground) {
+        tick(input, ground, int(integration));
+    }
+    template <class Ground> void tick(Pedals input, const Ground &ground, int count) {
+        tickObserved(input, ground, count, [](int, const Vehicle &) {});
+    }
+    template <class Ground, class Observe>
+    void tickObserved(Pedals input, const Ground &ground, int count, Observe observe) {
         double target = -(28 * std::numbers::pi / 180) * std::clamp(input.steer, -1., 1.);
         steerRate = (target - command) / .002;
         command = target;
@@ -211,6 +227,7 @@ struct Vehicle {
         for (int i = 0; i < count; i++) {
             sub(.002 / count, input, ground);
             sum += std::clamp(rack / 600., -1., 1.);
+            observe(i, *this);
         }
         ffb = sum / (count + settleSamples);
         settleSum = 0;

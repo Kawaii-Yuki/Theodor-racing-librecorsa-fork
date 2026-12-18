@@ -6,18 +6,28 @@ using namespace taw;
 int main(int argc, char **argv) {
     if (argc != 2 && argc != 3)
         return 2;
-    if (argc == 3 && std::string(argv[2]) != "--scenarios" && std::string(argv[2]) != "--finite-shape")
+    const std::string mode = argc == 3 ? argv[2] : "";
+    const bool refined = mode == "--resolution=16" || mode == "--refined-scenarios";
+    const int steps = mode == "--resolution=8" ? 8 : refined ? 16 : mode == "--resolution=32" ? 32 : 4;
+    if (steps == 4 && argc == 3 && std::string(argv[2]) != "--scenarios" &&
+        std::string(argv[2]) != "--finite-shape")
         return 2;
     std::ifstream csv(argv[1]);
     Vehicle rest, air, run(10), fine(10), coarse(10), kerb(10), circle(12);
+    if (refined)
+        for (auto *car : {&run, &coarse, &fine, &air, &rest, &kerb, &circle})
+            car->integration = Vehicle::Integration::Refined;
     if (argc == 3 && std::string(argv[2]) == "--finite-shape") {
         for (auto *car : {&run, &fine, &coarse})
             for (auto &tyre : car->tyres)
                 tyre.shape = Tyre::fit(.8);
     }
-    run.settle(10);
-    coarse.settle(10);
-    fine.settle(10);
+    if (refined)
+        run.settle(10);
+    else
+        run.settle(10, steps);
+    coarse.settle(10, steps);
+    fine.settle(10, steps);
     Clock clock;
     int ticks = 0;
     for (int i = 0; i < 60; i++)
@@ -34,9 +44,12 @@ int main(int argc, char **argv) {
                   [](V p) -> std::optional<double> { return p.x > 0 && p.z > 5 && p.z < 6 ? .04 : 0.; });
         peak = std::max(peak, kerb.load[0]);
         Pedals u{i < 500 ? .4 : 0., i >= 750 ? .35 : 0., i >= 500 && i < 750 ? .08 : 0.};
-        run.tick(u, Plane{});
-        fine.tick(u, Plane{}, 8);
-        coarse.tick(u, Plane{}, 2);
+        if (refined)
+            run.tick(u, Plane{});
+        else
+            run.tick(u, Plane{}, steps);
+        fine.tick(u, Plane{}, steps * 2);
+        coarse.tick(u, Plane{}, steps / 2);
         double r[15];
         for (int j = 0; j < 15; j++) {
             if (!(csv >> r[j]) || !std::isfinite(r[j]) || (j < 14 && csv.get() != ','))
@@ -91,7 +104,7 @@ int main(int argc, char **argv) {
           std::abs(kerb.p.y - .48) < .02 && circle.omega.y < -.05 && e2 < e1 && run.p.x < 0 &&
           run.v.z < 10))
         return 5;
-    if (argc == 3 && std::string(argv[2]) == "--scenarios")
+    if (mode == "--scenarios" || mode == "--refined-scenarios")
         return 0;
     return maxP > .05 || maxV > .1 || maxQ > .01 || maxW > 1 || maxF > .5 ? 6 : 0;
 }

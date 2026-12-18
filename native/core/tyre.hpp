@@ -16,6 +16,7 @@ struct Tyre {
         }
         return .5 * (lo + hi);
     }
+    double vy{}, slipSpeed{}, aligning{}, torsion{}, forceX{}, forceY{};
     double slipNorm{}, k{}, a{}, length{}, vx{}, lastRadius = .32;
     Twist twist;
     struct Output {
@@ -24,11 +25,14 @@ struct Tyre {
     Output solve(double h, double speed, double lateral, double spin, double roll, double n,
                  double depth, double lean, double rate, bool magic, double grip) {
         vx = speed;
+        vy = lateral;
+        slipSpeed = spin * roll - speed;
+        forceX = forceY = torsion = aligning = 0;
         if (n <= 0) {
             k *= .9;
             a *= .9;
             twist.state = 0;
-            length = 0;
+            slipNorm = length = 0;
             return {};
         }
         double x = std::max(.05, n / 3000), loadFactor = 5 * x / (4 + x * x),
@@ -66,7 +70,11 @@ struct Tyre {
         length = std::sqrt(.64 * depth - depth * depth);
         double mt = twist.step(h, rate, absV, length, cap, cap * cf / peak0, cap * cf / .1);
         double mx = n * std::clamp(-.077 * std::sin(lean) + fy / std::max(500., n) * .018, -.099, .099);
-        return {fx, fy, pneumatic(fy, length, s) + mt, mx};
+        forceX = fx;
+        forceY = fy;
+        aligning = pneumatic(fy, length, s);
+        torsion = mt;
+        return {fx, fy, aligning + torsion, mx};
     }
 };
 inline V texture(V p, double length) {
