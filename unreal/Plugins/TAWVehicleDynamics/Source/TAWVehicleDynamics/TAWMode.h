@@ -25,7 +25,10 @@ public:
  taw::Session Session;
  taw::Circuit Course;
  taw::Setup Tuning;
- int32 Field=0;
+ int32 Field=3, ProfileIndex=0;
+ bool ShowData=true;
+ double PadTime=-1;
+ void Adjust(int Direction);
  bool Garage=true;
  bool Benchmark=false;
  double Started=0,Previous=0;

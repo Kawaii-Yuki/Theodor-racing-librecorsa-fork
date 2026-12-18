@@ -116,3 +116,6 @@ See UE59-RUN.md. Editor automation passed D3D12 and final NullRHI. UAT Win64 Dev
 
 ## 2026-12-18 Separate driver controls and validate axle tuning at 8 kHz
 Controls now process each 2 ms command independently of the 16 physical substeps. Added per-wheel brake deltas for ABS/ESC, slip-limited throttle, sideslip correction and separate profiles. Chassis setup uses the single supported 1200 kg model. Added axle rates, geometry offsets, camber thrust approximation, differential parameters and raw contact telemetry. Preserved neutral reference parameters and original regression thresholds. Fixed Drive aggregate order after native compilation exposed an initializer mismatch. Refined Release and Debug passed 11/11 including existing 10 and new handling tests. No claim of resolving original 4-substep parity.
+
+## 2026-12-18 Package Sport garage profiles and live wheel telemetry
+See HANDLING.md for settings, quantitative trade-offs and limitations. Win64 Development UAT succeeded and 41 output hashes matched. Updated offline candidate inventory passed. UE TAW.Simulation.Core succeeded under NullRHI. Packaged Sport run exited 0 at 7999.74 steps/s and p99 0.549 ms with no clock drops. No rendered HUD or device verification while another game was active. Next evaluate human keyboard path correction, brake modulation and physical device binding.
