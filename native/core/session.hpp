@@ -12,6 +12,17 @@ struct Sample {
 };
 struct Session {
  Vehicle car;
+ V previousPosition{0,.48,0};
+ Q previousRotation{};
+ V renderPosition() const{
+   return previousPosition+(car.p-previousPosition)*std::clamp(clock.remainder/.004,0.,1.);
+ }
+ Q renderRotation()const{
+   double a=std::clamp(clock.remainder/.004,0.,1.);
+   Q b=car.q;
+   if(previousRotation.v.dot(b.v)+previousRotation.w*b.w<0)b={b.v*-1,-b.w};
+   return Q{previousRotation.v*(1-a)+b.v*a,(1-a)*previousRotation.w+b.w*a}.unit();
+ }
  Clock clock;
  Pedals filtered{};
  std::array<Sample,512> log{};
@@ -36,7 +47,12 @@ struct Session {
  }
  void frame(double dt,Pedals raw,Device device){
    if(paused||!std::isfinite(dt)||dt<=0){ffb=0;return;}
-   clock.frame(dt,[&]{step(raw,device);});
+   bool first=true;
+   clock.frame(dt,[&]{
+     if(first){previousPosition=car.p;previousRotation=car.q;}
+     first=!first;
+     step(raw,device);
+   });
  }
 };
 }

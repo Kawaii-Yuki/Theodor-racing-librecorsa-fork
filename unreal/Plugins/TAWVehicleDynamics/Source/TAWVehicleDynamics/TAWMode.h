@@ -23,6 +23,12 @@ public:
  taw::Setup Tuning;
  int32 Field=0;
  bool Garage=true;
+ UPROPERTY(Transient)
+ TObjectPtr<class UProceduralMeshComponent> BodyMesh;
+ UPROPERTY(Transient)
+ TArray<TObjectPtr<class UProceduralMeshComponent>> Wheels;
+ UFUNCTION(BlueprintPure, Category="TAW")
+ void ReadTelemetry(float& SpeedMS,float& EngineRPM,float& PreviewFFB,TArray<float>& NormalLoads,TArray<float>& TreadC) const;
  taw::Pedals Wheel{};
  double WheelTime=-1;
  UFUNCTION(BlueprintCallable, Category="TAW")

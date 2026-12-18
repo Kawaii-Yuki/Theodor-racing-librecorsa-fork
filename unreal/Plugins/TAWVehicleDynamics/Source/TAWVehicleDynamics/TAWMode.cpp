@@ -60,6 +60,14 @@ ATAWCar::ATAWCar(){
  Cam->SetupAttachment(RootComponent);
  Cam->SetRelativeLocationAndRotation(FVector(-630,0,260),FRotator(-14,0,0));
 }
+void ATAWCar::ReadTelemetry(float& SpeedMS,float& EngineRPM,float& PreviewFFB,TArray<float>& NormalLoads,TArray<float>& TreadC)const{
+ auto& State=Session.car;
+ SpeedMS=float(std::sqrt(State.v.dot(State.v)));
+ EngineRPM=float(State.drive.rpm);
+ PreviewFFB=float(Session.ffb);
+ NormalLoads.Reset();TreadC.Reset();
+ for(int i=0;i<4;++i){NormalLoads.Add(float(State.load[i]));TreadC.Add(float(State.temperature[i]));}
+}
 void ATAWCar::SupplyWheel(float Throttle,float Brake,float Steering){
  Wheel={Throttle,Brake,Steering};
  WheelTime=GetWorld()->GetTimeSeconds();
@@ -68,8 +76,13 @@ void ATAWCar::Tick(float Seconds){
  Super::Tick(Seconds);
  auto* PC=Cast<APlayerController>(GetController());
  if(!PC)return;
- if(!FindComponentByClass<UProceduralMeshComponent>()){
-   Block(this,TEXT("Body"),FVector(200,88,30));
+ if(!BodyMesh){
+   BodyMesh=Block(this,TEXT("Body"),FVector(200,88,30));
+   for(int i=0;i<4;i++){
+     auto* WheelMesh=Block(this,FName(*FString::Printf(TEXT("Wheel%d"),i)),FVector(29,12,32));
+     WheelMesh->SetRelativeLocation(FVector(i<2?130:-130,i%2?80:-80,-16));
+     Wheels.Add(WheelMesh);
+   }
    Block(this,TEXT("Cabin"),FVector(90,72,26))->SetRelativeLocation(FVector(-18,0,55));
  }
  if(PC->WasInputKeyJustPressed(EKeys::R)){Garage=true;Session.paused=false;}
@@ -77,8 +90,7 @@ void ATAWCar::Tick(float Seconds){
    if(PC->WasInputKeyJustPressed(EKeys::Tab))Field=(Field+1)%3;
    if(PC->WasInputKeyJustPressed(EKeys::Left))Tuning.change(Field,-1);
    if(PC->WasInputKeyJustPressed(EKeys::Right))Tuning.change(Field,1);
-   if(auto* Body=FindObjectFast<UProceduralMeshComponent>(this,TEXT("Body")))
-     Body->SetRelativeScale3D(FVector(1,Tuning.bodyWidth/1.76,1));
+   BodyMesh->SetRelativeScale3D(FVector(1,Tuning.bodyWidth/1.76,1));
    SetActorLocationAndRotation(FVector(0,0,48),FRotator::ZeroRotator);
    if(!PC->WasInputKeyJustPressed(EKeys::Enter)){Session.ffb=0;return;}
    Session=taw::Session{};Tuning.apply(Session);Course={};Garage=false;
@@ -94,8 +106,16 @@ void ATAWCar::Tick(float Seconds){
  else if(Pad.throttle>.02||Pad.brake>.02||FMath::Abs(Pad.steer)>.08)Session.frame(Seconds,Pad,taw::Device::pad);
  else Session.frame(Seconds,U,taw::Device::keyboard);
  auto& Sim=Session.car;
- if(Session.ticks>Steps)Course.update(Old,Sim.p,.002*(Session.ticks-Steps));
- auto P=Sim.p.ue()*100;auto Q=Sim.q.ue();
+ for(auto Step=Steps;Step<Session.ticks;++Step){
+   const auto Current=Session.log[Step%Session.log.size()].position;
+   Course.update(Old,Current,.002);
+   Old=Current;
+ }
+ auto P=Session.renderPosition().ue()*100;auto Q=Session.renderRotation().ue();
+ for(int i=0;i<4;i++){
+   Wheels[i]->SetRelativeRotation(FRotator(0,i<2?Session.filtered.steer*28:0,0));
+   Wheels[i]->SetRelativeLocation(FVector(i<2?130:-130,i%2?80:-80,100*(Sim.hub[i]-Sim.p.y)));
+ }
  SetActorLocationAndRotation(FVector(P.x,P.y,P.z),FQuat(Q.v.x,Q.v.y,Q.v.z,Q.w));
 }
 void ATAWHud::DrawHUD(){
