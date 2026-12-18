@@ -143,3 +143,22 @@ void ATAWHud::DrawHUD(){
  DrawText(S.paused?TEXT("PAUSED"):C.invalid?TEXT("OFF COURSE   /   LAP INVALID"):TEXT("TIME TRIAL"),C.invalid?FLinearColor::Red:Mint,54,144);
  DrawText(TEXT("WASD drive     P pause     R garage"),FLinearColor::White,54,172);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTAWSessionTest,"TAW.Simulation.Core",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FTAWSessionTest::RunTest(const FString& Parameters){
+ taw::Session S;
+ for(int i=0;i<250;++i)S.frame(.004,{1,0,0},taw::Device::keyboard);
+ TestTrue(TEXT("500 outer ticks"),S.ticks==500);
+ TestTrue(TEXT("Positive forward displacement"),S.car.p.ue().x>0);
+ TestTrue(TEXT("Finite steering preview"),std::abs(S.ffb)<=1);
+ auto Q=S.car.q.ue();
+ TestTrue(TEXT("Unit pose"),FQuat(Q.v.x,Q.v.y,Q.v.z,Q.w).IsNormalized());
+ S.paused=true;
+ S.frame(.1,{},taw::Device::wheel);
+ TestTrue(TEXT("Paused"),S.ticks==500&&S.ffb==0);
+ return true;
+}
+#endif
