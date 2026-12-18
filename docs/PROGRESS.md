@@ -65,3 +65,6 @@ Explicit user override removes retry cap in AGENTS.md. full.mjs --trace via fixt
 
 ## 2026-12-18 M2.5 couple tyre torque and rolling settle
 native/core/{vehicle,tyre,drive}.hpp and tests/trial.cpp. Dry MF, implicit slips, 6-band microtexture, 1200-step pinned release, contact at road height, twist, gyro, crank kW. trial before gyro max p=.08317 v=.08580 q=.00387 spin=1.225 FFB=1.647 fail 6. After gyro and power interpolation .10465/.101396/.003873/1.24132/1.55708, convergence .0022491 → .0042545 fails 5. Drive test exit 0. Preserve failure, continue independent UE adapter. Remaining suspension links and speed constraints approximate.
+
+## 2026-12-18 M3 add UE5 sandbox host and procedural geometry
+unreal/ game and editor targets, runtime plugin, generated blocks, camera and keyboard, analytic plane authority. PowerShell JSON parse and include path resolution only. UE version unspecified. No SDK/UHT, build, play or packaging validation. Next independent input and local measurements.
