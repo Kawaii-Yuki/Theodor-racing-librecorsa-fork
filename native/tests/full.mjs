@@ -80,7 +80,26 @@ for(let i=0;i<1000;i++){
  rows.push(row);
 }
 if(hash(JSON.stringify(rows))!=="70cc2ae2bfba5a39095b06f19cf3c73ea2e346267c0d532c448cd0ff08fa86e2") throw Error("full trace divergence");
-if(settling&&!finiteTrace){
+if(process.argv.includes('--isolated')){
+ const {createTyreRuntime,combinedSlipForces}=await import('../../src/lib/sim/f12026-car/VehiclePhysics');
+ for(const level of [1,.8]){
+   const t=structuredClone(tyre);
+   t.modelData.falloff_level=level;
+   const rt=createTyreRuntime(t);
+   const h=.0005,n=3000,roll=.32-n/205000/3;
+   let k=0,w=10/roll,a=0;
+   for(let j=0;j<4000;j++){
+     const vx=10,vy=j>=2000&&j<3000?.15:0;
+     a=(a+h*vy/.3)/(1+h*vx/.3);
+     k=(k+h*(w*roll-vx)/.25)/(1+h*vx/.25);
+     const out={};
+     combinedSlipForces(rt,t.modelData,k/.1,a/rt.tanPeakAngle,out);
+     const fx=out.fx*n;
+     w+=h*(150-fx*roll)/1.3;
+     console.log(level,j,k,fx,w);
+   }
+ }
+}else if(settling&&!finiteTrace){
  if(trace.length!==10400)throw Error('unexpected settle length');
  console.log(trace.map(r=>r.join(' ')).join('\n'));
 }else if(finiteTrace||process.argv.includes('--finite-shape')){
