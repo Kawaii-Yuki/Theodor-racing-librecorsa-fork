@@ -69,3 +69,22 @@ for(let i=0;i<1000;i++){
 }
 if(hash(JSON.stringify(rows))!=="70cc2ae2bfba5a39095b06f19cf3c73ea2e346267c0d532c448cd0ff08fa86e2") throw Error("full trace divergence");
 if(process.argv.includes("--csv")) console.log(rows.map(row=>row.join(",")).join("\n")); else console.log(hash(JSON.stringify(sources)),hash(JSON.stringify(config)),hash(JSON.stringify(rows)),[499,749,999].map(i=>rows[i].slice(0,6)));
+
+if(process.argv.includes('--components')){
+ const {buildDoubleWishboneHardpoints,solveAxleKinematics3D}=await import('../../src/lib/sim/suspension-kinematics');
+ const {brushForces,createBrushTyre}=await import('../../src/lib/sim/f12026-car/brush-tyre');
+ const {queryContactPatch}=await import('../../src/lib/sim/f12026-car/ContactPatch');
+ const hp=buildDoubleWishboneHardpoints(axle.hardpoints,true,'push_rod',{geometry:'gt3'});
+ for(let i=-16;i<=16;i++){
+   const d=i*.005, a=solveAxleKinematics3D(hp,d,d,0,1.6,.306,.306);
+   console.log('K',d,a.left.uprightCamberRad,a.left.wheelSteerRad,a.rollCentreHeightM);
+ }
+ const t=createBrushTyre(tyre.modelData,.12,3000);
+ for(const k of [-1,-.08,0,.025,.1,.8]) for(const a of [-.15,0,.04]){
+   const out={}; brushForces(t,k,a,.12,out); console.log('T',k,a,out.fx,out.fy);
+ }
+ for(const z of [-.2,-.04,.01,.12]){
+   const h={}; queryContactPatch({query(x,z,y,h){h.height=.03*x+(z>=0?.05:0);return true}},0,z,1,0,1,.1,.08,.32,1,h);
+   console.log('P',z,h.height,h.nx,h.ny,h.nz);
+ }
+}
